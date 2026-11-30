@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="stu.page_title">Không gian sinh viên – HourGlass</title>
+<meta name="description" content="HourGlass - nền tảng việc làm dành riêng cho sinh viên.">
+<link rel="icon" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/layout.css"><link rel="stylesheet" href="css/components.css"><link rel="stylesheet" href="css/dashboard.css">
+<link rel="stylesheet" href="css/responsive.css">
+<link rel="stylesheet" href="css/ai-assistant.css">
+<script src="js/config.js"></script>
+</head>
+<body data-role="student">
+<script src="js/icons.js"></script>
+<div class="dashboard">
+<aside class="dash-sidebar" id="dash-sidebar">
+<div><a class="logo" href="index.html"><span class="logo-mark"><span></span><i></i></span><span>Hour<span>Glass</span></span></a></div>
+<div class="role-label" data-i18n="stu.role_label">KHÔNG GIAN SINH VIÊN</div>
+<nav><button data-tab="0" class=active><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-home"/></svg><span data-i18n="stu.tab_overview">Tổng quan</span></button><button data-tab="1"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="stu.tab_profile">Hồ sơ cá nhân</span></button><button data-tab="2"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="stu.tab_cv">CV của tôi</span></button><button data-tab="3"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-bookmark"/></svg><span data-i18n="stu.tab_saved">Việc đã lưu</span></button><button data-tab="4"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-briefcase"/></svg><span data-i18n="stu.tab_apps">Đơn ứng tuyển</span><b>3</b></button><button data-tab="5"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-calendar"/></svg><span data-i18n="stu.tab_schedule">Lịch làm việc</span></button><button data-tab="6"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-settings"/></svg><span data-i18n="stu.tab_settings">Cài đặt tài khoản</span></button></nav>
+<div class="sidebar-help ai-help"><span><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-sparkle"/></svg></span><strong data-i18n="common.ai_title">Trợ lý AI HourGlass</strong><small data-i18n="common.ai_sub">Hỏi đáp &amp; hỗ trợ 24/7</small><button type="button" data-ai-open aria-controls="hg-ai-panel" aria-expanded="false"><span data-i18n="common.ai_chat">Chat ngay</span> <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
+</aside>
+<div class="dash-backdrop" id="dash-backdrop" hidden></div>
+<div class="dash-main">
+<header class="dash-header">
+<div><button class="dash-menu" id="dash-menu" type="button" aria-label="Mở menu" data-i18n-title="nav.menu" aria-controls="dash-sidebar"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-menu"/></svg></button><span class="mobile-brand"><a class="logo" href="index.html"><span class="logo-mark"><span></span><i></i></span><span>Hour<span>Glass</span></span></a></span><button class="dash-search"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="common.quick_search">Tìm kiếm nhanh...</span></button></div>
+<div><button class="notify"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-bell"/></svg><i></i></button><span class="dash-avatar"></span><span class="user-name"><strong></strong><small data-i18n="nav.role.student">Sinh viên</small></span></div>
+</header>
+<main class="dash-content">
+  <!-- TAB 0: TỔNG QUAN -->
+  <div class="dash-view" data-view="0">
+    <div class="dash-welcome">
+      <div>
+        <span><span id="today"></span></span>
+        <h1><span data-i18n="stu.hello_prefix">Xin chào,</span> <span data-first-name></span>!</h1>
+        <p data-i18n="stu.welcome_sub">Hôm nay là một ngày tuyệt vời để tiến gần hơn tới mục tiêu của bạn.</p>
+      </div>
+      <button class="primary-btn" data-goto-tab="1"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-file"/></svg> <span data-i18n="stu.complete_profile_btn">Hoàn thiện hồ sơ</span></button>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card" style="cursor: pointer;" data-goto-tab="4">
+        <span class="stat-icon" style="color:#4F7DFF;background:#4F7DFF16"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-file"/></svg></span>
+        <div><small data-i18n="stu.stat_apps">Đơn ứng tuyển</small><strong data-stat="apps">0</strong><em></em></div>
+      </div>
+      <div class="stat-card" style="cursor: pointer;" data-goto-tab="3">
+        <span class="stat-icon" style="color:#FF8EC7;background:#FF8EC716"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-bookmark"/></svg></span>
+        <div><small data-i18n="stu.stat_saved">Việc đã lưu</small><strong data-stat="saved">0</strong><em></em></div>
+      </div>
+      <div class="stat-card" style="cursor: pointer;" data-goto-tab="5">
+        <span class="stat-icon" style="color:#A78BFA;background:#A78BFA16"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+        <div><small data-i18n="stu.stat_interviews">Lịch phỏng vấn</small><strong data-stat="interviews">0</strong><em></em></div>
+      </div>
+    </div>
+
+    <div class="dash-grid">
+      <section class="panel application-panel" id="student-apps">
+        <div class="panel-title">
+          <h3 data-i18n="stu.recent_apps">Đơn ứng tuyển gần đây</h3>
+          <button data-goto-tab="4" type="button"><span data-i18n="common.see_all">Xem tất cả</span> <svg class="icon" width="15" height="15" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </div>
+      </section>
+
+      <section class="panel week-panel" id="student-week">
+        <div class="panel-title">
+          <h3 data-i18n="stu.this_week">Lịch tuần này</h3>
+          <button data-goto-tab="5" type="button"><span data-i18n="stu.details">Chi tiết</span> <svg class="icon" width="15" height="15" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </div>
+        <div class="week-days" id="week-days"></div>
+      </section>
+    </div>
+
+    <section class="panel recommended">
+      <div class="panel-title">
+        <h3 data-i18n="stu.recommended">Gợi ý dành riêng cho bạn</h3>
+        <button type="button" onclick="location.href='jobs.html'"><span data-i18n="common.explore_more">Khám phá thêm</span> <svg class="icon" width="15" height="15" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+      </div>
+      <div class="mini-job-row" id="recommended"></div>
+    </section>
+  </div>
+
+  <!-- TAB 1: HỒ SƠ CÁ NHÂN -->
+  <div class="dash-view" data-view="1" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="stu.prof_kicker">HỒ SƠ CỦA BẠN</span>
+        <h1 data-i18n="stu.prof_title">Hồ sơ sinh viên</h1>
+        <p data-i18n="stu.prof_desc">Thông tin đầy đủ giúp nhà tuyển dụng dễ dàng đánh giá sự phù hợp của bạn.</p>
+      </div>
+    </div>
+
+    <div class="profile-card-top">
+      <span class="profile-avatar-wrap" data-avatar-upload="prof-avatar">
+        <span class="profile-avatar-big" id="prof-avatar">NA</span>
+        <button type="button" class="avatar-edit-btn" data-avatar-pick aria-label="Đổi ảnh đại diện" title="Đổi ảnh đại diện" data-i18n-title="common.avatar_change"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
+        <input type="file" accept="image/png, image/jpeg, image/webp" data-avatar-input hidden>
+      </span>
+      <div class="profile-details-top">
+        <h2 id="prof-display-name">Nguyễn Văn An</h2>
+        <p id="prof-display-sub">Sinh viên năm 2 · Đại học Công nghệ</p>
+        <div class="profile-badge-row">
+          <span class="prof-badge" id="prof-status-badge"><svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="stu.account_active">Tài khoản đã kích hoạt</span></span>
+          <span class="prof-badge prof-badge--progress" id="prof-complete-badge">Hồ sơ hoàn thiện 0%</span>
+        </div>
+        <div class="profile-progress" id="prof-complete">
+          <div class="profile-progress-track" role="progressbar" aria-label="Mức độ hoàn thiện hồ sơ" data-i18n-title="stu.prof_progress_aria" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="prof-complete-fill"></span></div>
+          <small id="prof-complete-hint" class="profile-missing" aria-live="polite"></small>
+        </div>
+      </div>
+    </div>
+
+    <form class="panel post-form" id="student-profile-form">
+      <div class="form-section">
+        <h3 data-i18n="stu.sec_basic">Thông tin cá nhân cơ bản</h3>
+        <div class="profile-form-grid">
+          <div class="profile-field">
+            <label for="prof-fullname" data-i18n="stu.lbl_fullname">Họ và tên</label>
+            <input id="prof-fullname" required>
+          </div>
+          <div class="profile-field">
+            <label for="prof-email" data-i18n="stu.lbl_email">Email liên hệ</label>
+            <input id="prof-email" type="email" required>
+          </div>
+          <div class="profile-field">
+            <label for="prof-phone" data-i18n="stu.lbl_phone">Số điện thoại</label>
+            <input id="prof-phone" required>
+          </div>
+          <div class="profile-field">
+            <label for="prof-dob" data-i18n="stu.lbl_dob">Ngày sinh</label>
+            <input id="prof-dob" type="date">
+          </div>
+          <div class="profile-field field-full">
+            <label for="prof-address" data-i18n="stu.lbl_address">Địa chỉ hiện tại</label>
+            <input id="prof-address" placeholder="Ví dụ: Bắc Từ Liêm, Hà Nội" data-i18n-placeholder="stu.ph_address">
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3 data-i18n="stu.sec_edu">Học vấn &amp; Đào tạo</h3>
+        <div class="profile-form-grid">
+          <div class="profile-field">
+            <label for="prof-uni" data-i18n="stu.lbl_uni">Trường đại học / Cao đẳng</label>
+            <input id="prof-uni" data-combobox="university" placeholder="Ví dụ: Đại học Công nghệ, ĐHQGHN" data-i18n-placeholder="stu.ph_uni">
+          </div>
+          <div class="profile-field">
+            <label for="prof-major" data-i18n="stu.lbl_major">Chuyên ngành</label>
+            <input id="prof-major" placeholder="Ví dụ: Công nghệ thông tin" data-i18n-placeholder="stu.ph_major">
+          </div>
+          <div class="profile-field field-full">
+            <label for="prof-bio" data-i18n="stu.lbl_bio">Giới thiệu ngắn bản thân</label>
+            <textarea id="prof-bio" rows="3" placeholder="Chia sẻ đôi nét về tính cách, mục tiêu nghề nghiệp hoặc sở thích của bạn..." data-i18n-placeholder="stu.ph_bio"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h3 data-i18n="stu.sec_skills">Kỹ năng &amp; Thế mạnh</h3>
+        <div class="skills-container" id="student-skills-container"></div>
+        <div class="add-skill-row">
+          <input id="new-skill-input" placeholder="Thêm kỹ năng (ví dụ: Tiếng Anh, Pha chế, Canva...)" data-i18n-placeholder="stu.ph_new_skill" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Tên kỹ năng mới">
+          <button type="button" id="add-skill-btn" data-i18n="stu.btn_add_skill">Thêm</button>
+        </div>
+        <div class="skill-suggest" id="skill-suggestions" aria-label="Gợi ý kỹ năng phổ biến"></div>
+        <p class="skills-sync" id="skills-sync-status" aria-live="polite"></p>
+      </div>
+
+      <div class="form-section">
+        <h3 data-i18n="stu.sec_exp">Kinh nghiệm làm việc</h3>
+        <div id="student-exp-list"></div>
+        <div class="exp-add-grid">
+          <input id="exp-title" placeholder="Vị trí (VD: Phục vụ bàn)" data-i18n-placeholder="stu.ph_exp_title" maxlength="60" autocomplete="off" enterkeyhint="next" aria-label="Vị trí công việc">
+          <input id="exp-company" placeholder="Nơi làm việc" data-i18n-placeholder="stu.ph_exp_company" maxlength="60" autocomplete="off" enterkeyhint="next" aria-label="Nơi làm việc">
+          <input id="exp-period" placeholder="Thời gian (VD: 06/2025 – 09/2025)" data-i18n-placeholder="stu.ph_exp_period" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Thời gian làm việc">
+          <button type="button" class="secondary-btn small" id="exp-add-btn" data-i18n="stu.btn_add_exp">Thêm kinh nghiệm</button>
+        </div>
+        <small class="field-err" id="exp-err" aria-live="polite"></small>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="primary-btn"><span data-i18n="stu.save_profile">Lưu thông tin hồ sơ</span> <svg class="icon" width="18" height="18"><use href="#i-check"/></svg></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- TAB 2: CV CỦA TÔI -->
+  <div class="dash-view" data-view="2" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="stu.cv_kicker">QUẢN LÝ TÀI LIỆU</span>
+        <h1 data-i18n="stu.cv_title">CV ứng tuyển của tôi</h1>
+        <p data-i18n="stu.cv_desc">Quản lý các bản CV dùng để ứng tuyển nhanh vào các vị trí mong muốn.</p>
+      </div>
+    </div>
+
+    <div class="cv-section-grid">
+      <div>
+        <div class="panel-title" style="margin-bottom: 16px;">
+          <h3 data-i18n="stu.cv_list_title">Danh sách CV đã tải lên</h3>
+        </div>
+        <div id="student-cv-list"></div>
+      </div>
+
+      <div>
+        <div class="panel" style="margin-bottom: 20px;">
+          <h3 style="font-size: var(--fs-body-sm); margin-bottom: 14px;" data-i18n="stu.cv_upload_title">Tải lên CV mới</h3>
+          <label class="upload-dropzone" for="cv-file-picker">
+            <svg class="icon" width="36" height="36"><use href="#i-upload"/></svg>
+            <strong data-i18n="stu.cv_drop_title">Nhấn để chọn file CV</strong>
+            <small data-i18n="stu.cv_drop_sub">Hỗ trợ file PDF, DOCX (tối đa 5MB)</small>
+            <input type="file" id="cv-file-picker" accept=".pdf,.docx,.doc" style="display:none">
+          </label>
+        </div>
+
+        <div class="panel" style="background: #f8faff;">
+          <h3 style="font-size: var(--fs-body-sm); margin-bottom: 10px; color: #3d4a68;" data-i18n="stu.cv_tips_title">Mẹo viết CV chuẩn sinh viên</h3>
+          <ul style="font-size: var(--fs-xs); color: #69748b; line-height: 1.7; list-style: disc; padding-left: 18px;">
+            <li data-i18n="stu.cv_tip1">Nêu rõ khung giờ hoặc các buổi bạn có thể đi làm trong tuần.</li>
+            <li data-i18n="stu.cv_tip2">Tập trung vào các hoạt động ngoại khóa, CLB hoặc dự án môn học.</li>
+            <li data-i18n="stu.cv_tip3">Trình bày ngắn gọn trong 1 trang A4, định dạng file PDF để không lỗi font.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: VIỆC LÀM YÊU THÍCH -->
+  <div class="dash-view" data-view="3" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="stu.saved_kicker">DANH SÁCH LƯU TRỮ</span>
+        <h1 data-i18n="stu.saved_title">Việc đã lưu &amp; Đã xem gần đây</h1>
+        <p data-i18n="stu.saved_desc">Xem lại các tin bạn đã đánh dấu và 10 tin tuyển dụng bạn mở gần nhất, ứng tuyển chỉ với một cú nhấp.</p>
+      </div>
+      <button class="secondary-btn" onclick="location.href='jobs.html'"><span data-i18n="stu.explore_more_jobs">Khám phá thêm việc</span> <svg class="icon" width="16" height="16"><use href="#i-arrow"/></svg></button>
+    </div>
+
+    <div class="dash-filter-bar">
+      <div class="dash-pills" id="saved-list-tabs" role="tablist" aria-label="Chọn danh sách">
+        <button class="dash-pill active" type="button" role="tab" aria-selected="true" data-saved-list="saved" data-i18n="stu.tab_saved_list">Việc làm đã lưu</button>
+        <button class="dash-pill" type="button" role="tab" aria-selected="false" data-saved-list="recent" data-i18n="stu.tab_recent_list">Đã xem gần đây</button>
+      </div>
+      <button class="secondary-btn small" type="button" id="saved-clear-all"><svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-trash"/></svg> <span data-i18n="common.delete_all">Xóa tất cả</span></button>
+    </div>
+
+    <div id="saved-jobs-container" role="tabpanel" aria-live="polite"></div>
+  </div>
+
+  <!-- TAB 4: ĐƠN ỨNG TUYỂN -->
+  <div class="dash-view" data-view="4" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="stu.apps_kicker">THEO DÕI TIẾN ĐỘ</span>
+        <h1 data-i18n="stu.apps_title">Đơn ứng tuyển của tôi</h1>
+        <p data-i18n="stu.apps_desc">Cập nhật trạng thái phản hồi từ nhà tuyển dụng theo thời gian thực.</p>
+      </div>
+    </div>
+
+    <div class="dash-filter-bar">
+      <div class="dash-pills" id="app-filter-tabs">
+        <button class="dash-pill active" data-app-filter="all" data-i18n="stu.app_filter_all">Tất cả</button>
+        <button class="dash-pill" data-app-filter="pending" data-i18n="stu.app_filter_pending">Đang chờ duyệt</button>
+        <button class="dash-pill" data-app-filter="received" data-i18n="stu.app_filter_received">Đã tiếp nhận</button>
+        <button class="dash-pill" data-app-filter="accepted" data-i18n="stu.app_filter_accepted">Đã trúng tuyển</button>
+        <button class="dash-pill" data-app-filter="rejected" data-i18n="stu.app_filter_rejected">Bị từ chối</button>
+      </div>
+    </div>
+
+    <div id="student-apps-full"></div>
+  </div>
+
+  <!-- TAB 5: LỊCH LÀM VIỆC & LỊCH RẢNH -->
+  <div class="dash-view" data-view="5" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="stu.sched_kicker">QUẢN LÝ THỜI GIAN</span>
+        <h1 data-i18n="stu.sched_title">Lịch làm việc &amp; Lịch rảnh</h1>
+        <p data-i18n="stu.sched_desc">Chủ động theo dõi ca làm, lịch phỏng vấn và đăng ký khung giờ rảnh trong tuần.</p>
+      </div>
+    </div>
+
+    <div class="panel sched-panel" id="sched-panel" style="margin-bottom: 24px;"></div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <div>
+          <h3 data-i18n="stu.avail_title">Đăng ký khung giờ rảnh trong tuần</h3>
+          <p style="font-size: var(--fs-xs); color: #7a859b; margin-top: 4px;" data-i18n="stu.avail_desc">Hệ thống sẽ ưu tiên gợi ý các công việc có ca làm trùng với khung giờ bạn đã chọn.</p>
+        </div>
+        <button class="primary-btn small" type="button" id="save-avail-btn"><svg class="icon" width="16" height="16"><use href="#i-check"/></svg> <span data-i18n="stu.save_avail_btn">Lưu ca rảnh</span></button>
+      </div>
+
+      <div style="overflow-x: auto;">
+        <table class="avail-table">
+          <thead>
+            <tr>
+              <th data-i18n="stu.th_shift">Ca làm việc</th>
+              <th data-i18n="stu.th_mon">Thứ 2</th>
+              <th data-i18n="stu.th_tue">Thứ 3</th>
+              <th data-i18n="stu.th_wed">Thứ 4</th>
+              <th data-i18n="stu.th_thu">Thứ 5</th>
+              <th data-i18n="stu.th_fri">Thứ 6</th>
+              <th data-i18n="stu.th_sat">Thứ 7</th>
+              <th data-i18n="stu.th_sun">Chủ Nhật</th>
+            </tr>
+          </thead>
+          <tbody id="avail-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel" id="avail-history" style="margin-top: 24px;"></div>
+  </div>
+
+  <!-- TAB 6: CÀI ĐẶT TÀI KHOẢN -->
+  <div class="dash-view" data-view="6" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="stu.set_kicker">BẢO MẬT &amp; HỆ THỐNG</span>
+        <h1 data-i18n="stu.set_title">Cài đặt tài khoản</h1>
+        <p data-i18n="stu.set_desc">Quản lý mật khẩu đăng nhập và tùy chọn thông báo của bạn.</p>
+      </div>
+    </div>
+
+    <div class="profile-form-grid">
+      <form class="panel" id="pw-form" style="display: flex; flex-direction: column; gap: 16px;">
+        <h3 style="font-size: var(--fs-h4); margin-bottom: 6px;" data-i18n="stu.pw_title">Đổi mật khẩu</h3>
+        <div class="profile-field">
+          <label data-i18n="stu.lbl_cur_pw">Mật khẩu hiện tại</label>
+          <input type="password" required placeholder="Nhập mật khẩu hiện tại" data-i18n-placeholder="stu.ph_cur_pw">
+        </div>
+        <div class="profile-field">
+          <label data-i18n="stu.lbl_new_pw">Mật khẩu mới</label>
+          <input type="password" required placeholder="Tối thiểu 6 ký tự" data-i18n-placeholder="stu.ph_new_pw">
+        </div>
+        <div class="profile-field">
+          <label data-i18n="stu.lbl_conf_pw">Xác nhận mật khẩu mới</label>
+          <input type="password" required placeholder="Nhập lại mật khẩu mới" data-i18n-placeholder="stu.ph_conf_pw">
+        </div>
+        <button type="submit" class="primary-btn" style="align-self: flex-start; margin-top: 8px;" data-i18n="stu.btn_update_pw">Cập nhật mật khẩu</button>
+      </form>
+
+      <form class="panel" id="pref-form" style="display: flex; flex-direction: column; gap: 16px;">
+        <h3 style="font-size: var(--fs-h4); margin-bottom: 6px;" data-i18n="stu.pref_title">Tùy chọn thông báo</h3>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: var(--fs-body-sm); cursor: pointer;">
+          <input type="checkbox" checked style="accent-color: #4f7dff; width: 18px; height: 18px;">
+          <span data-i18n="stu.pref1">Nhận email khi có việc làm mới phù hợp với ca rảnh</span>
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: var(--fs-body-sm); cursor: pointer;">
+          <input type="checkbox" checked style="accent-color: #4f7dff; width: 18px; height: 18px;">
+          <span data-i18n="stu.pref2">Nhận thông báo khi nhà tuyển dụng xem hồ sơ của bạn</span>
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: var(--fs-body-sm); cursor: pointer;">
+          <input type="checkbox" checked style="accent-color: #4f7dff; width: 18px; height: 18px;">
+          <span data-i18n="stu.pref3">Nhắc nhở ca làm việc trước 2 tiếng</span>
+        </label>
+        <label style="display: flex; align-items: center; gap: 10px; font-size: var(--fs-body-sm); cursor: pointer;">
+          <input type="checkbox" checked style="accent-color: #4f7dff; width: 18px; height: 18px;">
+          <span data-i18n="stu.pref4">Cho phép nhà tuyển dụng tìm thấy hồ sơ của bạn</span>
+        </label>
+        <button type="submit" class="secondary-btn" style="align-self: flex-start; margin-top: 8px;" data-i18n="stu.btn_save_pref">Lưu tùy chọn</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="dash-placeholder" hidden></div>
+</main>
+</div></div>
+<script src="js/locales/vi.js"></script><script src="js/locales/en.js"></script><script src="js/i18n.js"></script>
+<script src="js/main.js"></script><script src="js/saved-jobs.js"></script><script src="js/responsive.js"></script><script src="js/common.js"></script><script src="js/adapter.js"></script><script src="js/modal.js"></script><script src="js/reviews-reports.js"></script><script src="js/validators.js"></script><script src="js/dashboard.js"></script>
+<script src="js/schedule.js"></script>
+<script src="js/profile-extra.js"></script>
+<script src="js/university-combobox.js"></script>
+<script src="js/avatar-upload.js"></script>
+<script src="js/notify.js"></script>
+<script src="js/ai-assistant.js"></script>
+</body>
+</html>
