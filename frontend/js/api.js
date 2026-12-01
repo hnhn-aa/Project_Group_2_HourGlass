@@ -97,14 +97,28 @@
     }
     var item = document.createElement('div');
     item.className = 'hg-toast ' + type;
-    item.textContent = message;
+    var text = document.createElement('span');
+    text.textContent = message;
+    var ok = document.createElement('button');
+    ok.type = 'button';
+    ok.className = 'hg-toast-ok';
+    ok.textContent = 'OK';
+    item.appendChild(text);
+    item.appendChild(ok);
     box.appendChild(item);
-    setTimeout(function () {
+    /* Tự ẩn sau 2.5s; bấm OK thì hủy bộ đếm và đóng ngay */
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
       item.classList.add('out');
       setTimeout(function () {
         if (item.parentNode) item.parentNode.removeChild(item);
       }, 250);
-    }, 3200);
+    }
+    var timer = setTimeout(close, 2500);
+    ok.addEventListener('click', close);
   }
 
   /* ── 4. XỬ LÝ LỖI 401 -> TỰ ĐỘNG ĐẨY VỀ TRANG ĐĂNG NHẬP (auth.html) ── */
@@ -242,6 +256,14 @@
     );
   }
 
+  /* Tunnel ngrok chặn request từ trình duyệt bằng trang cảnh báo HTML nếu thiếu header này
+     (CORS Backend đã cho phép mọi header). Chỉ gửi với tên miền ngrok để không phát sinh preflight thừa. */
+  function tunnelHeaders(url) {
+    return /^https?:\/\/[^/]*ngrok(-free)?\.(app|io|dev)(\/|:|$)/i.test(String(url || ''))
+      ? { 'ngrok-skip-browser-warning': 'true' }
+      : {};
+  }
+
   /* ── 6. HÀM GỌI API TRUNG TÂM (CORE FETCH INTERCEPTOR) ──────────────── */
   function request(method, endpoint, body, options) {
     options = options || {};
@@ -255,7 +277,7 @@
     var timeoutMs = options.timeout != null ? Number(options.timeout) : (isUpload ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS);
 
     /* Tự động đính kèm JWT Token vào Header Authorization */
-    var headers = Object.assign({ Accept: 'application/json' }, options.headers || {});
+    var headers = Object.assign({ Accept: 'application/json' }, tunnelHeaders(url), options.headers || {});
     var token = getToken();
     if (token && !headers['Authorization']) {
       headers['Authorization'] = 'Bearer ' + token;
@@ -288,7 +310,7 @@
         if (!options._retried && getRefreshToken()) {
           return fetchWithTimeout(getBaseUrl() + '/users/refresh', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json' }, tunnelHeaders(getBaseUrl())),
             body: JSON.stringify({ refresh_token: getRefreshToken() })
           }, DEFAULT_TIMEOUT_MS)
             .then(function (refreshRes) {
@@ -335,6 +357,17 @@
           data = { detail: text };
         }
 
+        /* Backend chạy qua tunnel (ngrok/cloudflared) hoặc sai URL: nhận về trang HTML thay vì JSON.
+           Trước đây coi là "thành công" với dữ liệu rỗng -> giao diện im lặng không có dữ liệu. */
+        var ctype = (response.headers && response.headers.get && response.headers.get('content-type')) || '';
+        if (response.ok && text && /^\s*</.test(text) && ctype.indexOf('json') === -1) {
+          var htmlErr = new Error('Máy chủ API (' + getBaseUrl() + ') trả về trang HTML thay vì dữ liệu JSON. Hãy kiểm tra lại URL Backend / tunnel.');
+          htmlErr.status = 502;
+          htmlErr.data = {};
+          if (!options.silentError) showToast(htmlErr.message, 'error');
+          throw htmlErr;
+        }
+
         if (!response.ok) {
           var errMsg = extractErrorMessage(data, response.status);
           /* Hiển thị Toast lỗi tự động trừ khi caller truyền silentError: true */
@@ -366,6 +399,10 @@
     handleUnauthorized: handleUnauthorized,
     request: request,
     isNetworkError: function (err) { return !!(err && (err.network || !err.status)); },
+    /* "/uploads/..." -> URL đầy đủ theo API base hiện tại (helper chung trong config.js) */
+    assetUrl: function (url) {
+      return window.HG_CONFIG && typeof window.HG_CONFIG.assetUrl === 'function' ? window.HG_CONFIG.assetUrl(url) : (url || '');
+    },
 
     /* Các phương thức HTTP chuẩn */
     get: function (endpoint, params, options) {

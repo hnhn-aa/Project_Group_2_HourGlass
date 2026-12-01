@@ -1683,6 +1683,8 @@
 .legend-chip b { color: #8a94a8; font-weight: 700; }
 .legend-chip.off { opacity: .45; text-decoration: line-through; }
 .accepted { --c: #4f7dff; } .pending { --c: #f5a524; } .cancelled { --c: #e5484d; } .completed { --c: #2da182; }
+/* Lịch phỏng vấn trong tab Lịch làm việc của sinh viên (cùng màu cột Phỏng vấn ở kanban NTD) */
+.sched-panel .interview { --c: #8a53d6; }
 .sched-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sched-nav strong { min-width: 150px; text-align: center; font-size: var(--fs-body-sm); }
 .sched-nav.nonav .icon-btn { display: none; }
@@ -2014,8 +2016,27 @@ body[data-role="admin"] .dash-view > .dash-welcome { scroll-margin-top: 86px; }
   width: 100%; padding: 10px 12px; border: 1px solid #dfe3f2; border-radius: 10px; font: inherit; font-size: var(--fs-body-sm); background: #fff;
 }
 .shift-form input:focus, .shift-form select:focus, .shift-form textarea:focus { outline: 0; border-color: #8795e8; box-shadow: 0 0 0 3px #eef0ff; }
-.shift-form-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 10px; }
-@media (max-width: 480px) { .shift-form-row { grid-template-columns: 1fr 1fr; } .shift-form-row label:first-child { grid-column: 1 / -1; } }
+/* Hàng Ngày – Từ – Đến: minmax(0, …) để cột được phép co (trước đây ô "Đến" tràn ra ngoài viền phải modal) */
+.shift-form-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.shift-form-row > label { min-width: 0; }
+.shift-form-row input[type="date"], .shift-form-row input[type="time"] { padding-left: 8px; padding-right: 6px; }
+.shift-form input[type="date"]::-webkit-calendar-picker-indicator,
+.shift-form input[type="time"]::-webkit-calendar-picker-indicator { margin-left: 2px; padding: 0; }
+.modal-shift { width: min(480px, 100%); }
+@media (max-width: 480px) { .shift-form-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .shift-form-row label:first-child { grid-column: 1 / -1; } }
+@media (max-width: 340px) { .shift-form-row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Nhãn có dấu sao bắt buộc: chữ + "*" cùng MỘT dòng, ô nhập xuống dòng riêng và rộng hết hàng.
+   (display: grid cũ biến mỗi phần tử con – chữ, dấu *, ô nhập – thành một hàng nên dấu * bị rớt dòng) */
+.shift-form label,
+.modal-reason form label { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 6px; min-width: 0; }
+.shift-form label > input:not([type="checkbox"]):not([type="radio"]),
+.shift-form label > select,
+.shift-form label > textarea,
+.modal-reason form label > input:not([type="checkbox"]):not([type="radio"]),
+.modal-reason form label > select,
+.modal-reason form label > textarea { flex: 1 0 100%; }
+.req-star { line-height: 1; }
 
 /* ---------- Chống tràn ngang do chuỗi dài không ngắt được (tiêu đề việc / tên công ty / tên ứng viên dài) ----------
    Phần tử con của grid/flex mặc định min-width: auto -> không co nhỏ hơn từ dài nhất, đẩy cả khung rộng quá màn hình
@@ -2027,3 +2048,64 @@ body[data-role="admin"] .dash-view > .dash-welcome { scroll-margin-top: 86px; }
 .candidate strong, .candidate small,
 .app-row strong, .app-row small,
 .event-card strong { overflow-wrap: anywhere; }
+
+/* ===== Lịch làm việc của Nhà tuyển dụng (Tab 6) + xác nhận ca của sinh viên ===== */
+.es-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+.es-toolbar select { max-width: 260px; }
+.es-toolbar .primary-btn { margin-left: auto; }
+.es-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 18px; margin-bottom: 18px; }
+.es-muted { color: #8a94a8; font-size: var(--fs-xs); margin: 0 0 8px; }
+.es-hired-list { display: grid; gap: 8px; }
+.es-hired { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1px solid #edf0f8; background: #fff; border-radius: 12px; padding: 8px 10px; font: inherit; cursor: pointer; }
+.es-hired:hover { border-color: #b9c8f5; }
+.es-hired.active { border-color: #4f7dff; box-shadow: 0 0 0 2px rgba(79, 125, 255, .18); background: #f5f8ff; }
+.es-hired span { display: grid; min-width: 0; }
+.es-hired b { font-size: var(--fs-sm); }
+.es-hired small { color: #8a94a8; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.es-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.es-day { border: 1px solid #edf0f8; border-radius: 10px; padding: 8px 4px; display: grid; gap: 4px; justify-items: center; align-content: start; min-height: 74px; background: #fff; }
+.es-day strong { font-size: 11px; color: #7a859b; }
+.es-day em { color: #c0c6d4; font-style: normal; }
+.es-slot { font-size: 10.5px; font-weight: 700; color: #2da182; background: #e8f7f1; border-radius: 6px; padding: 2px 4px; line-height: 1.3; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+.es-pills { margin-bottom: 12px; flex-wrap: wrap; }
+.es-table-wrap { overflow-x: auto; }
+.es-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); }
+.es-table th { text-align: left; color: #7a859b; font-weight: 700; padding: 8px 10px; border-bottom: 1px solid #edf0f8; white-space: nowrap; }
+.es-table td { padding: 10px; border-bottom: 1px solid #f2f4fa; vertical-align: top; }
+.es-table td small { display: block; color: #8a94a8; font-size: 11px; margin-top: 2px; }
+.es-table tr.past td { opacity: .6; }
+.es-table .reason-line { color: #e54d6e; }
+.es-acts { white-space: nowrap; }
+.es-acts .cv-action-btn + .cv-action-btn { margin-left: 6px; }
+.es-avail-hint { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 10px; background: #fff8e6; color: #8a6414; font-size: var(--fs-xs); }
+.es-avail-hint .icon { flex: none; margin-top: 1px; }
+/* Ca sinh viên đã từ chối */
+.declined { --c: #e5484d; }
+.shift-chip.declined, .shift-card.declined b, .shift-card.declined span, .shift-row.declined .sr-main strong { text-decoration: line-through; }
+.shift-row .sr-reason { color: #e54d6e; }
+.shift-row .cv-action-btn.ok { color: #2da182; border-color: #bfe8d8; }
+@media (max-width: 900px) {
+  .es-grid { grid-template-columns: 1fr; }
+  .es-toolbar select { max-width: none; flex: 1 1 200px; }
+  .es-toolbar .primary-btn { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  .es-week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* ===== Phân tách [Phỏng vấn] (đơn ứng tuyển) và [Ca làm việc] (bảng schedules) ===== */
+.kind-tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .02em; border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: 1px; white-space: nowrap; }
+.kind-tag.shift { color: #3b63d9; background: #eaf0ff; }
+.kind-tag.interview { color: #8a53d6; background: #f3ecfd; }
+.sched-panel .shift-row .sr-main .kind-tag { margin-bottom: 2px; }
+.shift-chip.is-interview { font-style: italic; }
+a.shift-card.is-interview { text-decoration: none; color: inherit; cursor: pointer; }
+a.shift-card.is-interview:hover { box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 30%, transparent); }
+.shift-card .kind-tag { justify-self: start; margin: 0 0 2px; }
+.shift-card small { color: #6b7694; font-size: 10.5px; overflow-wrap: anywhere; }
+/* Lưới lịch tuần (dashboard): tím = phỏng vấn, xanh = ca làm việc */
+.cal-shift-badge.interview { display: block; text-decoration: none; color: inherit; background: #f6f0fe; border-left-color: #8a53d6; cursor: pointer; }
+.cal-shift-badge.pending { background: #fff7e8; border-left-color: #f5a524; }
+.cal-shift-badge .kind-tag { display: block; width: fit-content; margin: 0 0 3px; }
+.cal-shift-badge small { display: block; color: #6b7694; margin-top: 2px; overflow-wrap: anywhere; }
+.es-avail-hint.is-clash { background: #ffeef2; color: #b42340; }

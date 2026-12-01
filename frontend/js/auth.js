@@ -53,7 +53,8 @@
   var state = {
     mode: qs.get('mode') === 'signup' ? 'signup' : 'signin',
     role: ['student', 'employer', 'admin'].indexOf(qs.get('role')) !== -1 ? qs.get('role') : 'student',
-    notice: ''   /* thông báo hiển thị trên form Đăng nhập (VD: vừa đăng ký thành công) – ưu tiên hơn ?notice= */
+    notice: '',  /* thông báo hiển thị trên form Đăng nhập (VD: vừa đăng ký thành công) – ưu tiên hơn ?notice= */
+    signupDone: null  /* { msg, email, timer, toast } – đang chờ 2.5s để chuyển sang tab Đăng nhập sau khi đăng ký */
   };
   if (state.role === 'admin') state.mode = 'signin';
 
@@ -103,9 +104,17 @@
     $$('#form-signup [data-for]').forEach(function (f) { f.hidden = f.dataset.for !== state.role; });
 
 
-    var notice = state.notice || qs.get('notice');
-    $('#auth-notice').hidden = !notice || signup;
-    $('#auth-notice').textContent = notice || '';
+    var noticeEl = $('#auth-notice');
+    if (signup && state.signupDone) {
+      /* Banner đăng ký thành công ngay trên tab Đăng ký, kèm nút OK để chuyển tab ngay */
+      noticeEl.hidden = false;
+      noticeEl.innerHTML = '<span>' + HG.esc(state.signupDone.msg) + '</span>' +
+        '<button type="button" class="auth-notice-ok" data-signup-ok>OK</button>';
+    } else {
+      var notice = state.notice || qs.get('notice');
+      noticeEl.hidden = !notice || signup;
+      noticeEl.textContent = notice || '';
+    }
 
     clearErrors();
     var pwInp = $('#su-password');
@@ -165,10 +174,11 @@
   });
   document.addEventListener('change', function (e) { if (e.target.type === 'checkbox' && e.target.dataset.rules) validateInput(e.target); });
 
-  $('#mode-tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { state.mode = b.dataset.mode; state.notice = ''; render(); } });
+  $('#mode-tabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) { cancelSignupSwitch(); state.mode = b.dataset.mode; state.notice = ''; render(); } });
   document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-signup-ok]')) { goToSigninAfterSignup(); return; }
     var sw = e.target.closest('[data-switch]');
-    if (sw) { state.mode = sw.dataset.switch; state.notice = ''; render(); return; }
+    if (sw) { cancelSignupSwitch(); state.mode = sw.dataset.switch; state.notice = ''; render(); return; }
     var pw = e.target.closest('[data-toggle-pw]');
     if (pw) {
       var inp = $('input', pw.parentNode), show = inp.type === 'password';
@@ -194,12 +204,11 @@
     var email = f.email.value.trim(), password = f.password.value;
 
     /* Đăng nhập bằng dữ liệu đã đồng bộ (khi Backend tắt hoặc trả dữ liệu không đúng định dạng) */
-    function localLogin() {
-      var r = HG.login(email, password, state.role);
-      if (r.error) { showAlert(f, r.error); return; }
-      var fn = firstName(r.user.full_name);
-      HG.flash(tr('auth.welcome_toast', 'Chào mừng trở lại, ' + fn + '!', { name: fn }), 'success');
-      location.href = afterAuthUrl(r.user);
+    /* Không còn "đăng nhập dự phòng" bằng dữ liệu trong trình duyệt: bản đồng bộ /api/bootstrap gán
+       cùng một mật khẩu giả cho MỌI tài khoản, nên khi Backend tắt ai cũng vào được tài khoản bất kỳ
+       (kể cả Admin) và xem dữ liệu cache. Đăng nhập luôn phải được Backend xác thực. */
+    function localLogin(err) {
+      showAlert(f, (err && err.message) || tr('auth.err_server_down', 'Không kết nối được máy chủ. Vui lòng kiểm tra Backend rồi thử lại.'));
     }
     function firstName(n) { return String(n || '').trim().split(/\s+/).pop() || 'bạn'; }
 
@@ -237,7 +246,7 @@
             showAlert(f, err.message || tr('auth.err_wrong_cred', 'Email hoặc mật khẩu không đúng.'));
             return;
           }
-          localLogin();
+          localLogin(err && err.status ? err : null);
         });
       return;
     }
@@ -285,6 +294,14 @@
         if (SIGNUP_FIELD[loc]) mark(loc, String(d.msg || '').replace(/^Value error,\s*/i, ''));
       });
     }
+    /* Backend HourGlass trả lỗi 422 dạng { detail: "chuỗi", errors: ["email: ...", "phone: ..."] } */
+    var errs = err && err.data && err.data.errors;
+    if (err && err.status === 422 && Array.isArray(errs)) {
+      errs.forEach(function (line) {
+        var m = String(line || '').match(/^\s*(?:[\w]+\s*->\s*)*([\w]+)\s*:\s*(.+)$/);
+        if (m && SIGNUP_FIELD[m[1]]) mark(m[1], m[2].replace(/^Value error,\s*/i, ''));
+      });
+    }
     return first;
   }
 
@@ -295,19 +312,41 @@
     meter('');
     /* 2. Bỏ phiên cũ (nếu có) – đăng ký không đồng nghĩa đã đăng nhập */
     try { localStorage.removeItem('hg_session'); } catch (err) {}
-    /* 3. Chuyển sang tab Đăng nhập NGAY TRÊN TRANG + banner thành công, giữ nguyên vai trò đã chọn */
+    /* 3. Giữ nguyên tab Đăng ký, hiện banner + toast thành công (đều có nút OK) */
     var msg = tr('auth.signup_success_login', 'Đăng ký tài khoản thành công! Vui lòng đăng nhập để tiếp tục.');
-    state.mode = 'signin';
-    state.notice = msg;
+    cancelSignupSwitch();
+    state.signupDone = { msg: msg, email: email, timer: null, toast: null };
     render();
-    if (HG.toast) HG.toast(msg, 'success');
-    /* 4. Điền sẵn email vừa đăng ký, đưa con trỏ vào ô mật khẩu */
-    var siEmail = $('#si-email'), siPw = $('#si-password');
-    siEmail.value = email;
-    siPw.value = '';
-    siPw.focus();
+    if (HG.toast) state.signupDone.toast = HG.toast(msg, 'success', { onOk: goToSigninAfterSignup });
     var card = $('.auth-card');
     if (card && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    /* 4. Sau đúng 2.5s (hoặc ngay khi bấm OK) chuyển sang tab Đăng nhập */
+    state.signupDone.timer = setTimeout(goToSigninAfterSignup, 2500);
+  }
+
+  /* Hủy lượt chuyển tab đang chờ (VD: người dùng tự bấm sang tab khác) */
+  function cancelSignupSwitch() {
+    var p = state.signupDone;
+    if (!p) return;
+    clearTimeout(p.timer);
+    state.signupDone = null;
+  }
+
+  function goToSigninAfterSignup() {
+    var p = state.signupDone;
+    if (!p) return;                         /* đã chuyển rồi (timer + OK cùng gọi) */
+    clearTimeout(p.timer);
+    state.signupDone = null;
+    if (p.toast && typeof p.toast.close === 'function') p.toast.close();
+    /* Chuyển sang tab Đăng nhập NGAY TRÊN TRANG, giữ nguyên vai trò đã chọn */
+    state.mode = 'signin';
+    state.notice = p.msg;
+    render();
+    /* Điền sẵn email vừa đăng ký, đưa con trỏ vào ô mật khẩu */
+    var siEmail = $('#si-email'), siPw = $('#si-password');
+    siEmail.value = p.email;
+    siPw.value = '';
+    siPw.focus();
   }
 
   $('#form-signup').addEventListener('submit', async function (e) {

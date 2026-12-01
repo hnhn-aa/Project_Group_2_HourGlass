@@ -49,7 +49,7 @@
   /* ───────────── 1. Modal gửi đánh giá ───────────── */
   function openReviewModal(o) {
     o = o || {};
-    if (!HG.user()) { HG.toast('Vui lòng đăng nhập để gửi đánh giá.', 'info'); return; }
+    if (!HG.user()) { HG.toast(tr('rr.login_to_review', 'Vui lòng đăng nhập để gửi đánh giá.'), 'info'); return; }
     var rating = 0;
     HG.modal.open({
       className: 'rr-modal',
@@ -151,8 +151,8 @@
   function openReportModal(o) {
     o = o || {};
     var targets = (o.targets || []).filter(function (t) { return t && t.targetId; });
-    if (!HG.user()) { HG.toast('Vui lòng đăng nhập để gửi khiếu nại.', 'info'); return; }
-    if (!targets.length) { HG.toast('Không xác định được đối tượng cần khiếu nại.', 'error'); return; }
+    if (!HG.user()) { HG.toast(tr('rr.login_to_report', 'Vui lòng đăng nhập để gửi khiếu nại.'), 'info'); return; }
+    if (!targets.length) { HG.toast(tr('rr.report_no_target', 'Không xác định được đối tượng cần khiếu nại.'), 'error'); return; }
     var picked = targets[0];
     HG.modal.open({
       className: 'rr-modal',

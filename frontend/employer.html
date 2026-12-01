@@ -18,7 +18,7 @@
 <aside class="dash-sidebar" id="dash-sidebar">
 <div><a class="logo" href="index.html"><span class="logo-mark"><span></span><i></i></span><span>Hour<span>Glass</span></span></a></div>
 <div class="role-label" data-i18n="emp.role_label">TRUNG TÂM TUYỂN DỤNG</div>
-<nav><button data-tab="0" class=active><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-home"/></svg><span data-i18n="emp.tab_overview">Tổng quan</span></button><button data-tab="1"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-briefcase"/></svg><span data-i18n="emp.tab_profile">Hồ sơ công ty</span></button><button data-tab="2"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="emp.tab_jobs">Quản lý tin tuyển dụng</span></button><button data-tab="3"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-plus"/></svg><span data-i18n="emp.tab_post">Đăng tin tuyển dụng</span></button><button data-tab="4"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-users"/></svg><span data-i18n="emp.tab_candidates">Quản lý ứng viên</span></button><button data-tab="5"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-settings"/></svg><span data-i18n="emp.tab_settings">Cài đặt tài khoản</span></button></nav>
+<nav><button data-tab="0" class=active><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-home"/></svg><span data-i18n="emp.tab_overview">Tổng quan</span></button><button data-tab="1"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-briefcase"/></svg><span data-i18n="emp.tab_profile">Hồ sơ công ty</span></button><button data-tab="2"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="emp.tab_jobs">Quản lý tin tuyển dụng</span></button><button data-tab="3"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-plus"/></svg><span data-i18n="emp.tab_post">Đăng tin tuyển dụng</span></button><button data-tab="4"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-users"/></svg><span data-i18n="emp.tab_candidates">Quản lý ứng viên</span></button><button data-tab="5"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-settings"/></svg><span data-i18n="emp.tab_settings">Cài đặt tài khoản</span></button><button data-tab="6"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-calendar"/></svg><span data-i18n="emp.tab_schedule">Lịch làm việc</span></button></nav>
 <div class="sidebar-help ai-help"><span><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-sparkle"/></svg></span><strong data-i18n="common.ai_title">Trợ lý AI HourGlass</strong><small data-i18n="common.ai_sub">Hỏi đáp &amp; hỗ trợ 24/7</small><button type="button" data-ai-open aria-controls="hg-ai-panel" aria-expanded="false"><span data-i18n="common.ai_chat">Chat ngay</span> <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
 </aside>
 <div class="dash-backdrop" id="dash-backdrop" hidden></div>
@@ -231,7 +231,7 @@
       <div class="success-state" id="post-success" hidden>
         <span><svg class="icon" width="36" height="36" aria-hidden="true"><use href="#i-check"/></svg></span>
         <h2 data-i18n="emp.post_succ_title">Đăng tin thành công!</h2>
-        <p data-i18n="emp.post_succ_desc">Tin tuyển dụng của bạn đã được ghi nhận và đang chờ quản trị viên kiểm duyệt.</p>
+        <p data-i18n="emp.post_succ_desc">Tin tuyển dụng của bạn đang chờ Admin kiểm duyệt. Tin sẽ hiển thị với sinh viên ngay sau khi được duyệt.</p>
         <div style="margin-top: 20px; display: flex; justify-content: center; gap: 12px;">
           <button class="primary-btn" data-goto-tab="2" type="button" data-i18n="emp.btn_manage_list">Quản lý danh sách tin</button>
           <button class="secondary-btn" id="post-another-btn" type="button" data-i18n="emp.btn_post_another">Đăng thêm tin khác</button>
@@ -446,6 +446,30 @@
         <button type="submit" class="secondary-btn" style="align-self: flex-start; margin-top: 8px;" data-i18n="stu.btn_save_pref">Lưu tùy chọn</button>
       </form>
     </div>
+  </div>
+
+  <!-- TAB 6: LỊCH LÀM VIỆC – phân công ca cho sinh viên đã trúng tuyển -->
+  <div class="dash-view" data-view="6" hidden>
+    <div class="dash-welcome">
+      <div>
+        <span data-i18n="emp.es_kicker">PHÂN CÔNG CA LÀM</span>
+        <h1 data-i18n="emp.es_title">Lịch làm việc</h1>
+        <p data-i18n="emp.es_desc">Xếp ca cho sinh viên đã trúng tuyển dựa trên giờ rảnh của họ và theo dõi trạng thái xác nhận từng ca.</p>
+      </div>
+    </div>
+
+    <div class="dash-filter-bar es-toolbar" id="es-toolbar">
+      <select id="es-job-select" class="dash-search-input" aria-label="Lọc theo công việc"></select>
+      <select id="es-student-select" class="dash-search-input" aria-label="Chọn sinh viên"></select>
+      <button type="button" class="primary-btn small" id="es-add-btn"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-plus"/></svg> <span data-i18n="emp.es_add_shift">Phân công ca mới</span></button>
+    </div>
+
+    <div class="es-grid">
+      <div class="panel" id="es-hired-panel"></div>
+      <div class="panel" id="es-avail-panel"></div>
+    </div>
+
+    <div class="panel" id="es-shifts-panel"></div>
   </div>
 
   <div id="dash-placeholder" hidden></div>

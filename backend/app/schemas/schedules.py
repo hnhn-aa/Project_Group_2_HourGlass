@@ -1,6 +1,7 @@
 from datetime import datetime, time
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 
 class AvailabilityCreateSchema(BaseModel):
@@ -38,6 +39,11 @@ class ScheduleCreateSchema(BaseModel):
     end_datetime: datetime
     note: str | None = None
 
+    @field_validator("job_id", mode="before")
+    @classmethod
+    def _blank_job_to_none(cls, v):
+        return None if isinstance(v, str) and not v.strip() else v
+
     @model_validator(mode="after")
     def validate_datetimes(self) -> "ScheduleCreateSchema":
         if self.end_datetime <= self.start_datetime:
@@ -53,6 +59,15 @@ class ScheduleUpdateSchema(BaseModel):
     start_datetime: datetime | None = None
     end_datetime: datetime | None = None
     note: str | None = None
+    # Xác nhận ca do NTD phân công (không thêm cột DB – lưu thành tiền tố [STATUS:...] trong note)
+    shift_status: Literal["pending", "accepted", "rejected"] | None = None
+    decline_reason: str | None = Field(default=None, max_length=500)
+
+    @field_validator("start_datetime", "end_datetime", "job_id", mode="before")
+    @classmethod
+    def _blank_to_none(cls, v):
+        # Ô datetime-local / select bỏ trống gửi "" -> hiểu là "không đổi" thay vì lỗi 422
+        return None if isinstance(v, str) and not v.strip() else v
 
     @model_validator(mode="after")
     def validate_datetimes(self) -> "ScheduleUpdateSchema":
@@ -77,3 +92,25 @@ class ScheduleOutSchema(BaseModel):
     note: str | None = None
     created_at: datetime
     updated_at: datetime | None = None
+
+    # Trường suy ra từ tiền tố trạng thái trong note (tương thích ngược: note giữ nguyên)
+    @computed_field
+    @property
+    def shift_status(self) -> str:
+        from app.services.schedule_services import parse_schedule_note
+
+        return parse_schedule_note(self.note)["shift_status"]
+
+    @computed_field
+    @property
+    def clean_note(self) -> str:
+        from app.services.schedule_services import parse_schedule_note
+
+        return parse_schedule_note(self.note)["clean_note"]
+
+    @computed_field
+    @property
+    def decline_reason(self) -> str:
+        from app.services.schedule_services import parse_schedule_note
+
+        return parse_schedule_note(self.note)["decline_reason"]

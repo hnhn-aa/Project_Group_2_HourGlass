@@ -57,6 +57,70 @@ def init_db() -> None:
                     conn.execute(text("ALTER TABLE student_profiles ADD COLUMN skills TEXT NULL"))
     except Exception:
         pass
+    normalize_job_enum_values()
+    normalize_stored_upload_urls()
+
+
+def normalize_stored_upload_urls() -> None:
+    r"""Chuẩn hóa đường dẫn file đã lưu (CV, ảnh tin, avatar, logo) về dạng "/uploads/..." với dấu "/".
+
+    Dữ liệu tạo trên Windows / nhập tay có thể là "uploads\cv.pdf" hoặc "C:\...\uploads\cv.pdf"
+    -> trình duyệt gọi sai URL (404). Chỉ UPDATE giá trị, không đổi cấu trúc bảng.
+    """
+    from app.core.paths import normalize_upload_url
+
+    targets = (
+        ("cvs", "file_url"),
+        ("jobs", "image_url"),
+        ("student_profiles", "avatar_url"),
+        ("employer_profiles", "logo_url"),
+    )
+    try:
+        tables = set(inspect(engine).get_table_names())
+        with engine.begin() as conn:
+            for table, col in targets:
+                if table not in tables:
+                    continue
+                rows = conn.execute(
+                    text(f"SELECT id, {col} FROM {table} WHERE {col} IS NOT NULL AND {col} <> ''")
+                ).fetchall()
+                for row_id, value in rows:
+                    fixed = normalize_upload_url(value)
+                    if fixed and fixed != value:
+                        conn.execute(text(f"UPDATE {table} SET {col} = :v WHERE id = :id"), {"v": fixed, "id": row_id})
+    except Exception:
+        pass
+
+
+def normalize_job_enum_values() -> None:
+    """Chuẩn hóa dữ liệu cũ của bảng jobs về đúng giá trị enum chữ thường hệ thống đang dùng.
+
+    VD: 'PENDING' -> 'pending', 'PART_TIME' -> 'part-time'. Chỉ UPDATE dữ liệu (không đổi cấu trúc,
+    không xóa bản ghi). Dữ liệu lệch chữ hoa/thường làm bộ lọc status=pending (so khớp phân biệt
+    hoa/thường trên SQLite) bỏ sót tin chờ duyệt.
+    """
+    from app.models.job import JobStatusEnum, JobTypeEnum
+
+    columns = {"status": JobStatusEnum, "job_type": JobTypeEnum}
+    try:
+        if "jobs" not in inspect(engine).get_table_names():
+            return
+        with engine.begin() as conn:
+            for col, enum_cls in columns.items():
+                for member in enum_cls:
+                    conn.execute(
+                        text(
+                            f"UPDATE jobs SET {col} = :value "
+                            f"WHERE {col} <> :value AND LOWER({col}) IN (:value_lc, :name_lc)"
+                        ),
+                        {
+                            "value": member.value,
+                            "value_lc": member.value.lower(),
+                            "name_lc": member.name.lower(),
+                        },
+                    )
+    except Exception:
+        pass
 
 
 def get_db() -> Generator[Session, None, None]:

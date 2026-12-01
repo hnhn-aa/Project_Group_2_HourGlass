@@ -14,7 +14,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 # Sử dụng SQLite tạm thời cho kiểm thử độc lập trước khi import app
-_TEST_TMP_DIR = tempfile.TemporaryDirectory()
+_TEST_TMP_DIR = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)   # Windows: SQLite còn giữ file khi thoát
 _TEST_DB_PATH = Path(_TEST_TMP_DIR.name) / "test_hourglass.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_PATH}"
 
@@ -33,6 +33,23 @@ def override_get_db():
 
 
 fastapi_app.dependency_overrides[get_db] = override_get_db
+
+# Bộ test này kiểm tra logic nghiệp vụ ở chế độ gọi nội bộ (không kèm token).
+# Backend mặc định STRICT_AUTH=1 (chặn gọi ẩn danh) -> chỉ tắt trong phạm vi module này.
+_PREV_STRICT_AUTH = None
+
+
+def setUpModule():
+    global _PREV_STRICT_AUTH
+    _PREV_STRICT_AUTH = os.environ.get("STRICT_AUTH")
+    os.environ["STRICT_AUTH"] = "0"
+
+
+def tearDownModule():
+    if _PREV_STRICT_AUTH is None:
+        os.environ.pop("STRICT_AUTH", None)
+    else:
+        os.environ["STRICT_AUTH"] = _PREV_STRICT_AUTH
 
 
 def _build_multipart(

@@ -291,6 +291,10 @@
   resize: vertical;
   color: #4e5870;
 }
+/* Ô nhập trong modal không bao giờ tràn khỏi viền: co theo khung chứa (min-width: 0) & tính cả viền + padding */
+.modal input:not([type="checkbox"]):not([type="radio"]),
+.modal select,
+.modal textarea { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; font-family: inherit; }
 .form-grid input:focus,
 .form-grid textarea:focus,
 .modal input:focus {
@@ -306,6 +310,36 @@
   color: #5368d6; background: linear-gradient(145deg, #e8eeff, #f3e9ff);
 }
 .confirm-icon.danger { color: #d9485f; background: #ffecef; }
+.confirm-icon.success { color: #1f8f6c; background: linear-gradient(145deg, #e3f7ef, #eefaf5); }
+.modal-actions.single { grid-template-columns: 1fr; }
+/* Popup "Đăng tin thành công" (employer.html): pill trạng thái có icon -> inline-flex để icon không tách dòng */
+.modal-posted .status { display: inline-flex; align-items: center; gap: 6px; }
+.primary-btn.success { background: linear-gradient(110deg, #1f9d73, #34c38f); box-shadow: 0 10px 26px rgba(31, 157, 115, .25); }
+
+/* ---------- Admin: xem trước tin tuyển dụng & xác nhận duyệt / từ chối ---------- */
+/* Modal tự cuộn bên trong -> chân modal (nút Duyệt / Từ chối) luôn hiện ở đáy, không lộ nội dung bên dưới */
+.modal.modal-job-preview { width: min(680px, 100%); max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; padding-bottom: 0; }
+.modal-job-preview .jp-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 14px; padding-right: 28px; }
+.modal-job-preview .jp-head .company-logo { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 12px; }
+.modal-job-preview .jp-kicker { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: #6a5ae0; }
+.modal-job-preview h2 { margin: 2px 0 4px; font-size: var(--fs-h4); line-height: 1.3; }
+.modal-job-preview .jp-sub { margin: 0; color: var(--color-muted); font-size: var(--fs-xs); line-height: 1.8; }
+.modal-job-preview .jp-reason { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #fff0f2; color: #c2334a; font-size: var(--fs-xs); }
+.modal-job-preview .jp-img { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 14px; margin-bottom: 14px; }
+.modal-job-preview .jp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 6px; }
+.modal-job-preview .jp-field { background: #f8f9fe; border: 1px solid #e7ebf6; border-radius: 12px; padding: 8px 12px; display: grid; gap: 2px; }
+.modal-job-preview .jp-field span { font-size: 11px; color: var(--color-muted); }
+.modal-job-preview .jp-field b { font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.modal-job-preview .jp-sec { margin-top: 14px; }
+.modal-job-preview .jp-sec h4 { margin: 0 0 6px; font-size: var(--fs-body-sm); }
+.modal-job-preview .jp-sec p { margin: 0; white-space: pre-line; font-size: var(--fs-xs); line-height: 1.7; color: #4a5470; overflow-wrap: anywhere; }
+.modal-job-preview .jp-sec p.jp-empty { color: #9aa2b2; font-style: italic; }
+.modal-job-preview .jp-actions { position: sticky; bottom: 0; background: #fff; padding: 14px 0 calc(20px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -10px 16px -12px rgba(30, 40, 90, .18); }
+.modal-job-preview .jp-actions .primary-btn, .modal-job-preview .jp-actions .secondary-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.modal-job-preview .jp-reject { color: #d9485f; }
+.jp-open { cursor: pointer; }
+.jp-open:hover, .jp-open:focus-visible { color: #5b4bd6; text-decoration: underline; outline: none; }
+.modal-mod-confirm form { text-align: left; margin-top: 14px; }
 .modal-confirm h2 { margin: 0 0 var(--space-2); }
 .modal-confirm p { color: var(--color-muted); font-size: var(--fs-body-sm); margin: 0; }
 .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-top: var(--space-5); }
@@ -325,6 +359,11 @@
 .hg-toast.error { background: #b42340; }
 .hg-toast.info .icon { color: #8fb0ff; }
 .hg-toast.out { opacity: 0; transform: translateY(8px); transition: .25s; }
+.hg-toast { pointer-events: auto; }
+.hg-toast > span { flex: 1; }
+.hg-toast-ok { flex-shrink: 0; margin-left: 4px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, .45); border-radius: 8px; background: rgba(255, 255, 255, .14); color: #fff; font: inherit; font-size: 12px; font-weight: 700; line-height: 1.4; cursor: pointer; transition: background .2s; }
+.hg-toast-ok:hover { background: rgba(255, 255, 255, .28); }
+.hg-toast-ok:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @keyframes hgToastIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (max-width: 520px) { .hg-toasts { right: 16px; bottom: 16px; left: 16px; } }
 

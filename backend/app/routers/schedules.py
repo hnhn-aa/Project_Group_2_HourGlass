@@ -4,8 +4,11 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
-from app.dependencies.middleware import verify_student_or_internal
-from app.models.user import User
+from app.dependencies.middleware import (
+    verify_schedule_actor_or_internal,
+    verify_student_or_internal,
+)
+from app.models.user import RoleEnum, User
 from app.schemas.schedules import (
     AvailabilityCreateSchema,
     AvailabilityOutSchema,
@@ -14,6 +17,7 @@ from app.schemas.schedules import (
     ScheduleUpdateSchema,
 )
 from app.services.schedule_services import (
+    check_availability_fit,
     create_availability,
     create_schedule,
     delete_availability,
@@ -51,10 +55,13 @@ def list_availabilities(
     status_code=status.HTTP_201_CREATED,
     tags=["Schedules & Availabilities"],
     summary="Thêm khung giờ rảnh của sinh viên",
-    dependencies=[Depends(verify_student_or_internal)],
 )
-def add_availability(data: AvailabilityCreateSchema, db: DbSession):
-    avail = create_availability(db, data)
+def add_availability(
+    data: AvailabilityCreateSchema,
+    db: DbSession,
+    current_user: User | None = Depends(verify_student_or_internal),
+):
+    avail = create_availability(db, data, current_user)
     return {
         "success": True,
         "availability": AvailabilityOutSchema.model_validate(avail),
@@ -65,10 +72,13 @@ def add_availability(data: AvailabilityCreateSchema, db: DbSession):
     "/api/availabilities/{availability_id}",
     tags=["Schedules & Availabilities"],
     summary="Xóa khung giờ rảnh",
-    dependencies=[Depends(verify_student_or_internal)],
 )
-def remove_availability(availability_id: int, db: DbSession):
-    delete_availability(db, availability_id)
+def remove_availability(
+    availability_id: int,
+    db: DbSession,
+    current_user: User | None = Depends(verify_student_or_internal),
+):
+    delete_availability(db, availability_id, current_user)
     return {"success": True, "message": "Đã xóa khung giờ rảnh thành công"}
 
 
@@ -89,7 +99,18 @@ def list_schedules(
     }
 
 
-StudentOrInternal = Annotated[User | None, Depends(verify_student_or_internal)]
+# Sinh viên (chính chủ), Nhà tuyển dụng (tin của mình + SV đã trúng tuyển) hoặc Admin.
+# Quyền chi tiết trên từng ca: schedule_services.ensure_schedule_owner.
+ScheduleActor = Annotated[User | None, Depends(verify_schedule_actor_or_internal)]
+StudentOrInternal = ScheduleActor   # tên cũ – giữ cho mã khác có thể đang import
+
+
+def _availability_warning(db: Session, sched, current_user: User | None) -> dict:
+    """Khi NTD phân công ca: đối chiếu với giờ rảnh của sinh viên để cảnh báo (không chặn)."""
+    if current_user is None or current_user.role not in (RoleEnum.EMPLOYER, RoleEnum.RECRUITER):
+        return {}
+    warning = check_availability_fit(db, sched.student_id, sched.start_datetime, sched.end_datetime)
+    return {"outside_availability": bool(warning), "warning": warning or ""}
 
 
 @router.post(
@@ -98,11 +119,12 @@ StudentOrInternal = Annotated[User | None, Depends(verify_student_or_internal)]
     tags=["Schedules & Availabilities"],
     summary="Tạo lịch làm việc / học tập mới (409 nếu trùng giờ với ca khác)",
 )
-def add_schedule(data: ScheduleCreateSchema, db: DbSession, current_user: StudentOrInternal):
+def add_schedule(data: ScheduleCreateSchema, db: DbSession, current_user: ScheduleActor):
     sched = create_schedule(db, data, current_user)
     return {
         "success": True,
         "schedule": ScheduleOutSchema.model_validate(sched),
+        **_availability_warning(db, sched, current_user),
     }
 
 
@@ -115,12 +137,13 @@ def edit_schedule(
     schedule_id: int,
     data: ScheduleUpdateSchema,
     db: DbSession,
-    current_user: StudentOrInternal,
+    current_user: ScheduleActor,
 ):
     sched = update_schedule(db, schedule_id, data, current_user)
     return {
         "success": True,
         "schedule": ScheduleOutSchema.model_validate(sched),
+        **_availability_warning(db, sched, current_user),
     }
 
 
@@ -129,6 +152,6 @@ def edit_schedule(
     tags=["Schedules & Availabilities"],
     summary="Xóa lịch làm việc / học tập",
 )
-def remove_schedule(schedule_id: int, db: DbSession, current_user: StudentOrInternal):
+def remove_schedule(schedule_id: int, db: DbSession, current_user: ScheduleActor):
     delete_schedule(db, schedule_id, current_user)
     return {"success": True, "message": "Đã xóa lịch thành công"}

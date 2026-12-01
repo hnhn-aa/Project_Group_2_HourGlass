@@ -103,6 +103,10 @@
     var existingIds = {};
     jobs.forEach(function (j) {
       if (!j.employer_id && j.recruiter_id) j.employer_id = j.recruiter_id;
+      /* Chuẩn hóa chữ hoa/thường: mọi phép so sánh ở giao diện dùng 'pending' / 'approved'...
+         (dữ liệu cũ hoặc API khác có thể trả 'PENDING' -> tin bị lọc mất ở Admin & Sinh viên) */
+      if (j.status) j.status = String(j.status).trim().toLowerCase();
+      if (j.job_type) j.job_type = String(j.job_type).trim().toLowerCase().replace('_', '-');
       if (j.status === 'closed') j.status = 'locked';   /* DB lưu "closed" khi Admin khóa tin; giao diện dùng "locked" */
       j.salary_min = Number(j.salary_min || 0);
       j.salary_max = Number(j.salary_max || 0);
@@ -204,11 +208,19 @@
   function apiBaseUrl() {
     return window.HGApi && typeof window.HGApi.getBaseUrl === 'function' ? window.HGApi.getBaseUrl() : 'http://127.0.0.1:8000';
   }
-  /* Chuẩn hóa về dạng lưu DB: URL tuyệt đối của chính backend cục bộ -> "/uploads/..." */
+  /* Chuẩn hóa về dạng lưu DB: URL tuyệt đối của chính backend cục bộ -> "/uploads/..."
+     Dùng helper chung HG_CONFIG.toStoredUploadUrl (config.js: nhận cả link tunnel cũ/mới); phần dưới là dự phòng. */
   HG.toStoredUploadUrl = function (url) {
+    if (window.HG_CONFIG && typeof window.HG_CONFIG.toStoredUploadUrl === 'function') return window.HG_CONFIG.toStoredUploadUrl(url);
     if (!url || typeof url !== 'string') return null;
     var u = url.trim();
     if (!u || u.indexOf('data:') === 0 || u.indexOf('blob:') === 0) return null;
+    /* Đường dẫn kiểu Windows ("uploads\cv.pdf", "C:\...\backend\uploads\cv.pdf") -> dấu "/" */
+    if (!/^https?:\/\//i.test(u)) {
+      u = u.replace(/\\/g, '/');
+      var up = u.toLowerCase().indexOf('/uploads/');
+      if (up > 0) u = u.slice(up);
+    }
     if (u.indexOf('uploads/') === 0) return '/' + u;
     var base = apiBaseUrl();
     if (u.indexOf(base + '/uploads/') === 0) return u.slice(base.length);
@@ -221,6 +233,7 @@
   };
   /* Chuyển URL lưu trong DB thành URL hiển thị được trên trình duyệt ('' nếu không hợp lệ) */
   HG.resolveUploadUrl = function (url) {
+    if (window.HG_CONFIG && typeof window.HG_CONFIG.assetUrl === 'function') return window.HG_CONFIG.assetUrl(url);
     if (!url || typeof url !== 'string') return '';
     var u = url.trim();
     if (!u) return '';
@@ -258,6 +271,22 @@
       logo_url: e.logo_url || '',
       raw: j
     };
+  };
+
+  /* Tin j (thẻ HG.toJob hoặc bản ghi jobs) thuộc danh mục "name"? So khớp ĐÚNG tên danh mục của tin
+     (không phân biệt hoa/thường, có/không dấu). Dùng chung cho jobs.html (lọc + đếm) và categories.html (đếm)
+     để số tin trên thẻ danh mục luôn khớp với danh sách khi bấm vào. */
+  function foldText(v) {
+    return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+      .toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  HG.jobInCategory = function (j, name) {
+    var want = foldText(name);
+    if (!want) return true;
+    var raw = j && (j.raw || j);
+    var cat = raw && raw.category_id != null ? job_categories.find(function (c) { return c.id === raw.category_id; }) : null;
+    var catName = cat ? cat.name : (j && j.tags && j.tags[0]) || '';
+    return foldText(catName) === want;
   };
 
   HG.jobSalary = function (j) {
@@ -347,12 +376,51 @@
     }
   }
 
+  /* ── Ghép tin tuyển dụng lấy trực tiếp từ API (/api/jobs, /api/admin/jobs) vào bộ nhớ ──
+     Dùng khi /api/bootstrap lỗi/quá hạn (VD Backend trả 500 vì 1 bản ghi lỗi) hoặc ngay sau khi đăng tin:
+     tin mới / tin vừa duyệt vẫn hiện ở Admin, Employer và Sinh viên thay vì kẹt ở bản cache cũ. */
+  function upsertJobs(rows) {
+    var changed = false;
+    (rows || []).forEach(function (row) {
+      if (!row || row.id == null) return;
+      var r = Object.assign({}, row);
+      if (r.recruiter_id) r.employer_id = r.recruiter_id;   /* bootstrap: employer_id = employer_profiles.id */
+      var cur = jobs.find(function (x) { return x.id === r.id; });
+      if (cur) Object.assign(cur, r); else jobs.push(r);
+      changed = true;
+    });
+    if (changed) applyLocalOverlays();
+    return changed;
+  }
+  HG.upsertJobs = upsertJobs;
+
+  function isAdminUser() {
+    var u = HG.user && HG.user();
+    return !!(u && u.role === 'admin');
+  }
+
+  HG.refreshJobsFromApi = function () {
+    if (!window.HGApi) return Promise.resolve(false);
+    var reqs = [window.HGApi.get('/api/jobs', { status: 'approved', limit: 200 }, { silentError: true })];
+    if (isAdminUser()) reqs.push(window.HGApi.get('/api/admin/jobs', { status: 'pending', limit: 100 }, { silentError: true }));
+    return Promise.all(reqs.map(function (p) { return p.catch(function () { return null; }); }))
+      .then(function (results) {
+        var rows = [];
+        results.forEach(function (r) { if (r && Array.isArray(r.jobs)) rows = rows.concat(r.jobs); });
+        if (!rows.length || !upsertJobs(rows)) return false;
+        document.dispatchEvent(new CustomEvent('hg:synced', { detail: { partial: true } }));
+        return true;
+      });
+  };
+
   var firstSync = null;
+  HG.lastSyncAt = 0;
   HG.syncFromBackend = function () {
     if (!window.HGApi) { markOffline('no-api-module'); return Promise.resolve(null); }
     return window.HGApi.bootstrap()
       .then(function (data) {
-        if (!isBootstrapPayload(data)) { markOffline('invalid-payload'); return null; }
+        if (!isBootstrapPayload(data)) { markOffline('invalid-payload'); HG.refreshJobsFromApi(); return null; }
+        HG.lastSyncAt = Date.now();
         HG.apiLive = true;
         HG.syncState = 'live';
         HG.dataSource = 'api';
@@ -368,9 +436,23 @@
       })
       .catch(function (err) {
         markOffline(err && err.message);
+        /* Backend vẫn sống nhưng /api/bootstrap lỗi (status 5xx) -> lấy riêng danh sách tin */
+        if (err && err.status) HG.refreshJobsFromApi();
         return null;
       });
   };
+
+  /* Trang đang mở sẵn (VD Admin mở admin.html từ trước, Sinh viên để jobs.html ở tab khác) không tự biết
+     có tin mới: đồng bộ lại khi quay lại tab, và định kỳ 30 giây trên trang quản trị. */
+  function syncIfStale(minAgeMs) {
+    if (document.hidden || inflight > 0) return;
+    if (Date.now() - (HG.lastSyncAt || 0) < minAgeMs) return;
+    HG.lastSyncAt = Date.now();
+    HG.syncFromBackend();
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncIfStale(5000); });
+  window.addEventListener('focus', function () { syncIfStale(5000); });
+  if (/\/admin(\.html)?$/.test(location.pathname)) setInterval(function () { syncIfStale(30000); }, 30000);
   /* Promise hoàn tất sau lần đồng bộ ĐẦU TIÊN (thành công hay thất bại) – dùng khi trang cần biết
      dữ liệu hiện tại đã "chốt" hay chưa (vd. báo "Không tìm thấy tin" thay vì hiện nhầm tin khác). */
   HG.ready = function () { return firstSync || Promise.resolve(null); };
@@ -516,12 +598,24 @@
           var di = jobs.findIndex(function (x) { return x.id === editId; });
           if (di !== -1) jobs.splice(di, 1);
         }
-        var ep = employer_profiles.find(function (x) { return x.id === merged.employer_id; });
+        /* Hiển thị ngay tin vừa lưu (trạng thái "pending" do Backend trả về) trong "Tin đã đăng",
+           kể cả khi bước đồng bộ /api/bootstrap phía sau bị chậm hoặc lỗi */
+        var savedJob = res && res.job;
+        if (savedJob) upsertJobs([savedJob]);
+        var profileId = (savedJob && savedJob.recruiter_id) || merged.employer_id;
+        var ep = employer_profiles.find(function (x) { return x.id === profileId; });
         if (HG.notify) {
-          if (ep) HG.notify(ep.user_id, 'Tin "' + merged.title + '" đã được gửi chờ kiểm duyệt.', { link: 'employer.html?tab=2', kind: 'job' });
-          HG.notify(6, 'Tin tuyển dụng "' + merged.title + '" vừa được gửi chờ duyệt.', { link: 'admin.html?tab=5', kind: 'job' });
+          var u = HG.user && HG.user();
+          var ownerUid = ep ? ep.user_id : (u && u.role === 'employer' ? u.id : null);
+          if (ownerUid) HG.notify(ownerUid, 'Tin "' + merged.title + '" đã được gửi, đang chờ Admin kiểm duyệt.', { link: 'employer.html?tab=2', kind: 'job' });
+          users.filter(function (x) { return x.role === 'admin'; }).forEach(function (a) {
+            HG.notify(a.id, 'Tin tuyển dụng "' + merged.title + '" vừa được gửi chờ duyệt.', { link: 'admin.html?tab=5', kind: 'job' });
+          });
         }
-        return HG.syncFromBackend().then(function () { return { ok: true, job: res && res.job }; });
+        return HG.syncFromBackend().then(function () {
+          if (savedJob && !jobs.some(function (x) { return x.id === savedJob.id; })) upsertJobs([savedJob]);
+          return { ok: true, job: savedJob, created: !isUpdate };
+        });
       })
       .catch(function (err) {
         if (err && err.status) return { error: err.message || 'Máy chủ từ chối lưu tin tuyển dụng.' };
@@ -542,6 +636,8 @@
     var note = (status === 'rejected' || status === 'locked') ? (reason || 'Không đáp ứng tiêu chí đăng tin.') : null;
     return call('PATCH', '/api/admin/jobs/' + id + '/review', { status: apiStatus, approved_by: adminProfileId(), rejected_reason: note })
       .then(function (res) {
+        /* Database đã xác nhận -> cập nhật ngay bảng Admin & danh sách công khai, không phụ thuộc bootstrap */
+        if (res && res.job) upsertJobs([res.job]);
         var ep = employer_profiles.find(function (x) { return x.id === j.employer_id; });
         var msg = {
           approved: 'Tin "' + j.title + '" đã được duyệt và hiển thị công khai.',
@@ -661,13 +757,60 @@
     return origLogout();
   };
 
+  /* ── Lưu / bỏ lưu việc làm: đồng bộ theo TRẠNG THÁI MONG MUỐN ──
+     Backend chỉ có POST /api/job-saves/toggle (đảo trạng thái). Trước đây gọi toggle "mù" và nuốt lỗi:
+     khi danh sách trên máy lệch với DB (lưu từ trình duyệt khác, request lỗi) mỗi lần bấm lại ĐẢO NGƯỢC ý
+     người dùng. Nay: ghi trạng thái mong muốn vào hàng chờ -> toggle -> nếu DB trả về trạng thái ngược thì
+     toggle thêm 1 lần cho khớp; lỗi nghiệp vụ -> hoàn tác + báo lỗi; mất mạng -> giữ hàng chờ, gửi lại sau. */
+  var saveInflight = {};
+  function pushSave(jobId, desired) {
+    var SJ = HG.savedJobs, u = HG.user(), sid = u && u.role === 'student' ? HG.studentId(u) : null;
+    if (!SJ || !sid || !window.HGApi) return Promise.resolve();
+    jobId = Number(jobId);
+    SJ.setPending(jobId, desired);
+    if (saveInflight[jobId]) return saveInflight[jobId];
+    var attempt = function (left) {
+      return track(window.HGApi.request('POST', '/api/job-saves/toggle', { student_id: sid, job_id: jobId }, { silentError: true }))
+        .then(function (res) {
+          var want = SJ.pending()[jobId];
+          if (want === undefined) want = desired;
+          if (res && typeof res.saved === 'boolean' && res.saved !== want && left > 0) return attempt(left - 1);
+          SJ.clearPending(jobId);
+          var dbSaved = res && typeof res.saved === 'boolean' ? res.saved : want;
+          var row = job_saves.find(function (s) { return s.student_id === sid && s.job_id === jobId; });
+          if (dbSaved && !row) job_saves.push({ id: 0, student_id: sid, job_id: jobId, created_at: HG.now() });
+          if (!dbSaved && row) job_saves.splice(job_saves.indexOf(row), 1);
+          if (dbSaved !== SJ.has(jobId)) { if (dbSaved) SJ.add(jobId); else SJ.remove(jobId); }
+        });
+    };
+    saveInflight[jobId] = attempt(1)
+      .catch(function (err) {
+        if (err && err.status) {
+          SJ.clearPending(jobId);
+          if (SJ.has(jobId) === desired) { if (desired) SJ.remove(jobId); else SJ.add(jobId); }   /* hoàn tác */
+          if (HG.toast) HG.toast((err && err.message) || tr('common.save_job_failed', 'Không lưu được thay đổi, vui lòng thử lại.'), 'error');
+        }
+        /* lỗi mạng: giữ hàng chờ -> gửi lại ở lần đồng bộ sau (HG.flushPendingSaves) */
+      })
+      .then(function () { delete saveInflight[jobId]; });
+    return saveInflight[jobId];
+  }
+  HG.flushPendingSaves = function () {
+    var SJ = HG.savedJobs;
+    if (!SJ) return;
+    var pend = SJ.pending();
+    Object.keys(pend).forEach(function (k) {
+      var id = Number(k), u = HG.user(), sid = u && HG.studentId(u);
+      var inDb = job_saves.some(function (s) { return s.student_id === sid && s.job_id === id; });
+      if (inDb === !!pend[k]) SJ.clearPending(id); else pushSave(id, !!pend[k]);
+    });
+  };
+
   var origToggleSaved = HG.toggleSaved;
   HG.toggleSaved = function (jobId) {
     var nowSaved = origToggleSaved(jobId);
-    var u = HG.user(), sid = u && u.role === 'student' ? HG.studentId(u) : null;
-    if (sid && window.HGApi) {
-      track(window.HGApi.toggleSaveJob(sid, jobId)).catch(function () {});
-    }
+    var u = HG.user();
+    if (u && u.role === 'student') pushSave(jobId, nowSaved);
     return nowSaved;
   };
 
@@ -734,10 +877,68 @@
     var ok = origSetAppStatus(appId, statusId, meta);
     if (ok && window.HGApi && STATUS_ID_TO_NAME[statusId]) {
       var u = HG.user();
-      var note = (meta && (meta.reason || meta.interview_at)) || ('Cập nhật trạng thái: ' + STATUS_ID_TO_NAME[statusId]);
+      var note = interviewNote(meta) || (meta && meta.reason) || ('Cập nhật trạng thái: ' + STATUS_ID_TO_NAME[statusId]);
       HG.remote(window.HGApi.updateApplicationStatus(appId, STATUS_ID_TO_NAME[statusId], note, u ? u.id : null));
     }
     return ok;
+  };
+
+  /* Lịch phỏng vấn lưu trong ghi chú log trạng thái: "YYYY-MM-DDTHH:MM | <địa điểm / link họp>"
+     (Backend /api/bootstrap tách lại thành interview_at + interview_location; không cần thêm cột DB) */
+  function interviewNote(meta) {
+    if (!meta || !meta.interview_at) return '';
+    var when = String(meta.interview_at).trim().replace(' ', 'T').slice(0, 16);
+    /* Giờ kết thúc (tùy chọn) "HH:MM" -> "YYYY-MM-DDTHH:MM-HH:MM" (Backend tách thành interview_end_at) */
+    var end = String(meta.interview_end || '').trim().slice(0, 5);
+    if (/^\d{2}:\d{2}$/.test(end) && end > when.slice(11, 16)) when += '-' + end;
+    var where = String(meta.interview_location || '').replace(/\s+/g, ' ').trim();
+    return where ? when + ' | ' + where : when;
+  }
+
+  /* Hiển thị lịch phỏng vấn: "09:00 · 03/12/2026 · <địa điểm | Link họp trực tuyến>" (HTML đã escape) */
+  /* Định dạng lịch hẹn: "09:30 – 10:30 · Thứ Bảy, 05/12/2026" (hoặc "14:30 · Thứ Bảy, 05/12/2026").
+     Đọc trực tiếp chuỗi "YYYY-MM-DDTHH:MM" (giờ địa phương do Backend trả về) – KHÔNG qua Date/UTC
+     nên không bao giờ bị cộng/trừ 7 tiếng; thứ trong tuần tính bằng new Date(năm, tháng, ngày) theo giờ máy. */
+  HG.WEEKDAY_NAMES = function () {
+    return [tr('common.wd_full_0', 'Chủ nhật'), tr('common.wd_full_1', 'Thứ Hai'), tr('common.wd_full_2', 'Thứ Ba'),
+      tr('common.wd_full_3', 'Thứ Tư'), tr('common.wd_full_4', 'Thứ Năm'), tr('common.wd_full_5', 'Thứ Sáu'), tr('common.wd_full_6', 'Thứ Bảy')];
+  };
+  HG.fmtInterviewAt = function (v, end) {
+    var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/);
+    if (!m) return String(v || '').replace('T', ' ');
+    var e = String(end || '').match(/(\d{2}:\d{2})(?::\d{2})?$/);
+    var time = m[4] + (e && e[1] > m[4] ? ' – ' + e[1] : '');
+    var wd = HG.WEEKDAY_NAMES()[new Date(+m[1], +m[2] - 1, +m[3]).getDay()];
+    return time + ' · ' + wd + ', ' + m[3] + '/' + m[2] + '/' + m[1];
+  };
+  HG.interviewHtml = function (a) {
+    if (!a || !a.interview_at) return '';
+    var loc = String(a.interview_location || '').trim();
+    var html = '<span class="iv-time">' + (HG.icon ? HG.icon('clock', 13) + ' ' : '') + HG.esc(HG.fmtInterviewAt(a.interview_at, a.interview_end_at)) + '</span>';
+    if (loc) {
+      html += ' · ' + (/^https?:\/\//i.test(loc)
+        ? '<a href="' + HG.esc(loc) + '" target="_blank" rel="noopener">' + HG.esc(tr('common.iv_join_link', 'Link họp trực tuyến')) + '</a>'
+        : '<span class="iv-loc">' + HG.esc(loc) + '</span>');
+    }
+    return html;
+  };
+
+  /* Bản chờ Database xác nhận của HG.setAppStatus: chỉ báo thành công khi API trả 200;
+     lỗi (409/403/...) -> hoàn tác giao diện về dữ liệu thật và trả { error } để hiển thị lý do.
+     Trả về Promise<{ ok:true } | { error, status }> */
+  HG.setAppStatusAsync = function (appId, statusId, meta) {
+    var name = STATUS_ID_TO_NAME[statusId];
+    if (!name) return Promise.resolve({ error: 'invalid-status' });
+    if (!window.HGApi) return Promise.resolve(fail(null));
+    if (!origSetAppStatus(appId, statusId, meta)) return Promise.resolve({ error: 'local-update-failed' });
+    var u = HG.user();
+    var note = interviewNote(meta) || (meta && meta.reason) || ('Cập nhật trạng thái: ' + name);
+    return call('PATCH', '/api/applications/' + appId + '/status', { status: name, note: note, changed_by: u ? u.id : null })
+      .then(function () { return HG.syncFromBackend().then(function () { return { ok: true }; }); })
+      .catch(function (err) {
+        if (err && err.status) { clearOverlays(); return HG.syncFromBackend().then(function () { return fail(err); }); }
+        return fail(err);
+      });
   };
 
   var origSetUserStatus = HG.setUserStatus;
@@ -915,6 +1116,23 @@
         return HG.syncFromBackend().then(function () { return { ok: true, review: review }; });
       })
       .catch(function (err) { return fail(err, 'Máy chủ từ chối gửi đánh giá.'); });
+  };
+
+  /* Admin xóa đánh giá không hợp lệ: DELETE /api/admin/reviews/{id} -> đồng bộ lại (điểm uy tín tự tính lại) */
+  HG.deleteReview = function (reviewId) {
+    if (!reviewId) return Promise.resolve({ error: 'Thiếu mã đánh giá.' });
+    return call('DELETE', '/api/admin/reviews/' + reviewId)
+      .then(function (res) {
+        var i = reviewsStore.findIndex(function (r) { return r.id === reviewId; });
+        if (i !== -1) reviewsStore.splice(i, 1);
+        return HG.syncFromBackend().then(function () { return { ok: true, review: res && res.review }; });
+      })
+      .catch(function (err) {
+        if (err && err.status === 404) {   /* đã bị xóa ở nơi khác -> coi như xong, làm mới bảng */
+          return HG.syncFromBackend().then(function () { return { ok: true, gone: true }; });
+        }
+        return fail(err, 'Máy chủ từ chối xóa đánh giá.');
+      });
   };
 
   HG.fetchReputation = function (userId) {
@@ -1123,17 +1341,97 @@
      ========================================================= */
   HG.saveSchedule = function (o, id) {
     o = o || {};
+    if (isInterviewId(id)) return Promise.resolve({ error: IV_GUARD_MSG });
     if (!o.student_id && !id) return Promise.resolve({ error: 'Không tìm thấy hồ sơ sinh viên của tài khoản này.' });
     var body = { title: o.title, start_datetime: o.start_datetime, end_datetime: o.end_datetime, note: o.note || null, job_id: o.job_id || null };
     if (!id) body.student_id = o.student_id;
     return call(id ? 'PUT' : 'POST', id ? '/api/schedules/' + id : '/api/schedules', body)
       .then(function (res) {
-        return HG.syncFromBackend().then(function () { return { ok: true, schedule: res && res.schedule }; });
+        /* NTD phân công ca: Backend kèm cảnh báo nếu ca nằm ngoài khung giờ rảnh của sinh viên (không chặn) */
+        return HG.syncFromBackend().then(function () {
+          return { ok: true, schedule: res && res.schedule, warning: (res && res.warning) || '', outside_availability: !!(res && res.outside_availability) };
+        });
       })
       .catch(function (err) { return fail(err, id ? 'Máy chủ từ chối cập nhật ca làm việc.' : 'Máy chủ từ chối thêm ca làm việc.'); });
   };
+
+  /* Trạng thái xác nhận ca do NTD phân công: Backend lưu bằng tiền tố [STATUS:...] trong note,
+     /api/bootstrap trả về shift_status (pending | accepted | rejected), clean_note, decline_reason. */
+  HG.shiftStatusOf = function (s) {
+    if (!s) return 'accepted';
+    if (s.shift_status) return s.shift_status;
+    var m = /^\s*\[STATUS:(PENDING|CONFIRMED|DECLINED)/i.exec(String(s.note || ''));
+    return !m ? 'accepted' : ({ PENDING: 'pending', CONFIRMED: 'accepted', DECLINED: 'rejected' })[m[1].toUpperCase()];
+  };
+  HG.cleanNoteOf = function (s) {
+    if (!s) return '';
+    if (typeof s.clean_note === 'string') return s.clean_note;
+    return String(s.note || '').replace(/^\s*\[STATUS:(PENDING|CONFIRMED|DECLINED)(:[^\]]*)?\]\s?/i, '');
+  };
+  /* =========================================================
+     LỊCH PHỎNG VẤN <-> CA LÀM VIỆC: hai nguồn dữ liệu TÁCH BIỆT
+       - Phỏng vấn  : applications (status_id === 3 + interview_at) – chỉ đổi qua luồng ứng tuyển
+       - Ca làm việc: bảng schedules – thêm / sửa / xóa qua /api/schedules
+     Dùng chung để kiểm tra trùng giờ chéo ở cả trang Sinh viên lẫn Nhà tuyển dụng.
+     ========================================================= */
+  /* t() có dự phòng: thiếu key trong từ điển -> dùng câu mặc định thay vì hiện mã key */
+  if (typeof HG.t !== 'function') HG.t = function (k, fb, p) { var v = typeof window.t === 'function' ? window.t(k, p) : fb; return (v === k || v == null) && fb != null ? fb : v; };
+  /* id lịch phỏng vấn ở giao diện có dạng "iv-<application_id>" -> KHÔNG BAO GIỜ gửi tới /api/schedules */
+  var isInterviewId = function (id) { return /^iv-/i.test(String(id || '')); };
+  var IV_GUARD_MSG = 'Đây là lịch phỏng vấn (thuộc đơn ứng tuyển) – không sửa / xóa ở mục Lịch làm việc. Hãy xem chi tiết tại "Đơn ứng tuyển".';
+  HG.IV_DEFAULT_MINUTES = 60;   /* phỏng vấn không ghi giờ kết thúc -> mặc định 60 phút (khớp Backend) */
+  var hm = function (v) { return String(v || '').replace('T', ' ').slice(11, 16); };
+  var toMin = function (v) { var p = String(v || '').split(':'); return p.length < 2 ? NaN : +p[0] * 60 + +p[1]; };
+  var fromMin = function (m) { m = Math.min(m, 23 * 60 + 59); return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); };
+
+  /* Lịch phỏng vấn đang có của sinh viên: [{ app_id, job_id, job_title, date, from, to, location }] */
+  HG.interviewsOf = function (studentId) {
+    var apps = HG.applications ? HG.applications() : (Array.isArray(applications) ? applications : []);
+    return (apps || []).filter(function (a) { return a && a.student_id === studentId && a.status_id === 3 && a.interview_at; })
+      .map(function (a) {
+        var at = String(a.interview_at).replace('T', ' '), from = at.slice(11, 16);
+        var to = hm(a.interview_end_at);
+        if (!to || to <= from) to = fromMin(toMin(from) + HG.IV_DEFAULT_MINUTES);
+        var j = Array.isArray(jobs) ? jobs.filter(function (x) { return x && x.id === a.job_id; })[0] : null;
+        return { app_id: a.id, job_id: a.job_id, job_title: (j && j.title) || ('#' + a.job_id), date: at.slice(0, 10), from: from, to: to, location: String(a.interview_location || '').trim() };
+      });
+  };
+  /* Phỏng vấn trùng khung [from, to) ngày date (nối tiếp nhau không tính) */
+  HG.findInterviewClash = function (studentId, date, from, to, exceptAppId) {
+    var a = toMin(from), b = toMin(to);
+    return HG.interviewsOf(studentId).filter(function (iv) {
+      return iv.app_id !== exceptAppId && iv.date === date && toMin(iv.from) < b && toMin(iv.to) > a;
+    })[0] || null;
+  };
+  /* Ca làm việc (bảng schedules) trùng khung giờ; opts.acceptedOnly: chỉ ca sinh viên đã nhận */
+  HG.findShiftClash = function (studentId, date, from, to, opts) {
+    opts = opts || {};
+    var a = toMin(from), b = toMin(to), list = Array.isArray(schedules) ? schedules : [];
+    return list.filter(function (s) {
+      if (!s || s.student_id !== studentId || s.id === opts.exceptId) return false;
+      var st = HG.shiftStatusOf(s);
+      if (st === 'rejected' || (opts.acceptedOnly && st !== 'accepted')) return false;
+      var sd = String(s.start_datetime || '').replace('T', ' ');
+      return sd.slice(0, 10) === date && toMin(sd.slice(11, 16)) < b && toMin(hm(s.end_datetime)) > a;
+    })[0] || null;
+  };
+  HG.interviewClashMsg = function (iv) {
+    return HG.t('sched.err_clash_interview', 'Trùng lịch phỏng vấn vị trí "' + iv.job_title + '" (' + iv.from + '–' + iv.to + ' ngày ' + HG.fmtDate(iv.date) + ')' + (iv.location ? ' – ' + iv.location : '') + '. Vui lòng chọn khung giờ khác cho ca làm việc.',
+      { job: iv.job_title, from: iv.from, to: iv.to, date: HG.fmtDate(iv.date), where: iv.location ? ' – ' + iv.location : '' });
+  };
+
+  /* Sinh viên xác nhận / từ chối ca: PUT /api/schedules/{id} { shift_status, decline_reason } */
+  HG.respondShift = function (id, accept, reason) {
+    if (!id) return Promise.resolve({ error: 'Thiếu mã ca làm việc.' });
+    if (isInterviewId(id)) return Promise.resolve({ error: IV_GUARD_MSG });
+    var body = accept ? { shift_status: 'accepted' } : { shift_status: 'rejected', decline_reason: String(reason || '').trim() };
+    return call('PUT', '/api/schedules/' + id, body)
+      .then(function (res) { return HG.syncFromBackend().then(function () { return { ok: true, schedule: res && res.schedule }; }); })
+      .catch(function (err) { return fail(err, accept ? 'Máy chủ từ chối xác nhận ca làm việc.' : 'Máy chủ từ chối cập nhật trạng thái ca.'); });
+  };
   HG.deleteSchedule = function (id) {
     if (!id) return Promise.resolve({ error: 'Thiếu mã ca làm việc.' });
+    if (isInterviewId(id)) return Promise.resolve({ error: IV_GUARD_MSG });
     return call('DELETE', '/api/schedules/' + id)
       .then(function () { return HG.syncFromBackend().then(function () { return { ok: true }; }); })
       .catch(function (err) {

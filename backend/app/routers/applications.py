@@ -16,11 +16,13 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_db
 from app.dependencies.middleware import (
+    _reject_anonymous_if_strict,
     ensure_self_or_admin,
     get_optional_user,
     verify_student_or_internal,
 )
 from app.models.application import ApplicationStatusNameEnum, CV, CVFileTypeEnum
+from app.models.profile import StudentProfile
 from app.models.user import User
 from app.schemas.applications import (
     ApplicationCreateSchema,
@@ -46,6 +48,17 @@ from app.services.application_services import (
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
 
+
+
+def _ensure_own_student_profile(db: Session, current_user: User | None, student_id: int) -> None:
+    """Sinh viên chỉ được nộp đơn bằng hồ sơ của chính mình (không nộp thay sinh viên khác)."""
+    profile = db.query(StudentProfile).filter(StudentProfile.id == student_id).first()
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy hồ sơ sinh viên (student_profiles.id = {student_id})",
+        )
+    ensure_self_or_admin(current_user, profile.user_id, "nộp đơn ứng tuyển")
 
 @router.get(
     "/api/application-statuses",
@@ -90,14 +103,16 @@ MAX_CVS_PER_STUDENT = 5
     status_code=status.HTTP_201_CREATED,
     tags=["Catalogs"],
     summary="Tải lên hoặc đăng ký CV mới cho sinh viên",
-    dependencies=[Depends(verify_student_or_internal)],
 )
 async def upload_cv_api(
     db: DbSession,
     student_id: Annotated[int, Form(..., gt=0)],
     cv_file: Annotated[UploadFile | None, File()] = None,
     file_name: Annotated[str | None, Form()] = None,
+    current_user: User | None = Depends(verify_student_or_internal),
 ):
+    # Chỉ tải CV lên hồ sơ của chính mình (trước đây sinh viên A tải được CV vào hồ sơ sinh viên B)
+    _ensure_own_student_profile(db, current_user, student_id)
     if db.query(CV).filter(CV.student_id == student_id).count() >= MAX_CVS_PER_STUDENT:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -108,7 +123,7 @@ async def upload_cv_api(
     else:
         # Chỉ cho phép "đăng ký" CV không kèm file khi file đó đã có sẵn trong
         # backend/uploads (vd: CV mẫu). Tránh tạo bản ghi trỏ tới URL 404.
-        orig_name = Path((file_name or "").strip()).name
+        orig_name = Path((file_name or "").strip().replace("\\", "/")).name
         if not orig_name or not (UPLOAD_DIR / orig_name).is_file():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -203,7 +218,6 @@ def delete_cv_api(
     status_code=status.HTTP_201_CREATED,
     tags=["Applications"],
     summary="Nộp CV / đơn ứng tuyển (upload file .pdf/.doc/.docx, chọn cv_id hoặc gửi cv_url)",
-    dependencies=[Depends(verify_student_or_internal)],
 )
 async def apply_job(
     db: DbSession,
@@ -227,7 +241,9 @@ async def apply_job(
         str | None,
         Form(description="Thư giới thiệu bản thân"),
     ] = None,
+    current_user: User | None = Depends(verify_student_or_internal),
 ):
+    _ensure_own_student_profile(db, current_user, student_id)
     validate_application_eligibility(db, job_id, student_id, cv_id=cv_id)
 
     uploaded_path = None
@@ -271,9 +287,13 @@ async def apply_job(
     status_code=status.HTTP_201_CREATED,
     tags=["Applications"],
     summary="Nộp đơn ứng tuyển bằng JSON (dùng cv_id hoặc cv_url)",
-    dependencies=[Depends(verify_student_or_internal)],
 )
-def apply_job_json(app_data: ApplicationCreateSchema, db: DbSession):
+def apply_job_json(
+    app_data: ApplicationCreateSchema,
+    db: DbSession,
+    current_user: User | None = Depends(verify_student_or_internal),
+):
+    _ensure_own_student_profile(db, current_user, app_data.student_id)
     if app_data.cv_id is None and not (
         app_data.cv_url and app_data.cv_url.strip()
     ):
@@ -372,6 +392,7 @@ def update_application_status(
     db: DbSession,
     current_user: User | None = Depends(get_optional_user),
 ):
+    _reject_anonymous_if_strict(current_user)   # trước đây không token vẫn đổi được trạng thái đơn
     app = update_application_status_service(
         db,
         application_id,

@@ -12,11 +12,12 @@ security = HTTPBearer()
 optional_security = HTTPBearer(auto_error=False)
 
 
-# STRICT_AUTH=1 (đặt trong backend/.env khi mở Backend ra Internet qua tunnel/server):
-# request KHÔNG kèm Bearer Token sẽ bị từ chối ở các endpoint "*_or_internal".
-# Mặc định tắt -> giữ nguyên hành vi cũ cho kiểm thử & Swagger khi chạy local.
+# STRICT_AUTH (mặc định BẬT): request KHÔNG kèm Bearer Token bị từ chối (401) ở các endpoint
+# "*_or_internal" (duyệt tin, quản trị, đăng tin, nộp đơn...). Trước đây mặc định TẮT nên bất kỳ ai
+# không đăng nhập cũng gọi được API Admin/NTD (VD: PATCH /api/admin/jobs/{id}/review) -> lỗ hổng phân quyền.
+# Chỉ đặt STRICT_AUTH=0 khi cố ý thử nghiệm nội bộ không cần đăng nhập (KHÔNG dùng khi mở ra Internet).
 def _strict_auth_enabled() -> bool:
-    return os.environ.get("STRICT_AUTH", "").strip().lower() in ("1", "true", "yes", "on")
+    return os.environ.get("STRICT_AUTH", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _reject_anonymous_if_strict(current_user: User | None) -> None:
@@ -83,6 +84,20 @@ def get_optional_user(
     return get_current_user(cred=cred, db=db)
 
 
+# ── Người xem cho các trang/API CÔNG KHAI (danh sách tin, chi tiết tin, /api/bootstrap) ──
+# Token hết hạn / không hợp lệ -> coi như khách thay vì 401, để trang công khai không bị lỗi.
+def get_tolerant_user(
+    cred: HTTPAuthorizationCredentials | None = Depends(optional_security),
+    db: Session = Depends(get_db),
+) -> User | None:
+    if not cred or not cred.credentials:
+        return None
+    try:
+        return get_current_user(cred=cred, db=db)
+    except HTTPException:
+        return None
+
+
 # ── Phân quyền chặt chẽ theo Vai trò (RBAC) ──────────────
 def get_student_user(current_user: User = Depends(get_current_user)) -> User:
     """Sinh viên: ứng tuyển, lưu việc, quản lý CV, cập nhật hồ sơ, lịch làm việc."""
@@ -137,6 +152,29 @@ def verify_student_or_internal(
     return current_user
 
 
+def verify_schedule_actor_or_internal(
+    current_user: User | None = Depends(get_optional_user),
+) -> User | None:
+    """Thao tác ca làm việc (/api/schedules POST/PUT/DELETE): Sinh viên, Nhà tuyển dụng hoặc Admin.
+
+    Vai trò chỉ là điều kiện cần – quyền trên TỪNG ca được kiểm tra tiếp trong
+    schedule_services.ensure_schedule_owner (SV chính chủ; NTD chỉ với tin của mình
+    và sinh viên đã trúng tuyển vào tin đó).
+    """
+    _reject_anonymous_if_strict(current_user)
+    if current_user is not None and current_user.role not in (
+        RoleEnum.STUDENT,
+        RoleEnum.EMPLOYER,
+        RoleEnum.RECRUITER,
+        RoleEnum.ADMIN,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bạn không có quyền thao tác trên lịch làm việc",
+        )
+    return current_user
+
+
 def verify_employer_or_internal(
     current_user: User | None = Depends(get_optional_user),
 ) -> User | None:
@@ -171,10 +209,9 @@ def ensure_self_or_admin(
     owner_user_id: int | None,
     action_label: str = "thực hiện thao tác này",
 ) -> None:
-    """Nếu request có Bearer Token, chỉ cho phép chủ sở hữu dữ liệu hoặc Admin.
+    """Chỉ cho phép chủ sở hữu dữ liệu hoặc Admin.
 
-    Request không kèm token vẫn được giữ nguyên hành vi cũ (dùng nội bộ / Swagger)
-    để không phá vỡ các bài kiểm thử và luồng tích hợp hiện có.
+    Request không kèm token bị từ chối (401) trừ khi cố ý tắt STRICT_AUTH=0 để thử nghiệm nội bộ.
     """
     _reject_anonymous_if_strict(current_user)
     if current_user is None or current_user.role == RoleEnum.ADMIN:

@@ -1,4 +1,7 @@
+import re
+import logging
 import os
+from starlette.middleware import Middleware
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -29,8 +32,11 @@ from app.routers import (
 
 # Luôn dùng duy nhất backend/static và backend/uploads (đường dẫn tuyệt đối,
 # không phụ thuộc thư mục chạy lệnh uvicorn) – xem app/core/paths.py
-from app.core.paths import JOB_UPLOAD_DIR, STATIC_DIR, UPLOAD_DIR, ensure_storage_dirs  # noqa: E402
+from app.core.paths import JOB_UPLOAD_DIR, STATIC_DIR, UPLOAD_DIR, ensure_storage_dirs, normalize_upload_url  # noqa: E402
 from app.core.skills import load_skills  # noqa: E402
+from app.dependencies.middleware import get_tolerant_user  # noqa: E402
+from app.services.job_services import visible_job_ids_for  # noqa: E402
+from app.services.schedule_services import parse_schedule_note  # noqa: E402
 
 ensure_storage_dirs()
 
@@ -67,23 +73,39 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# ── CORS: cho phép Frontend (Live Server :5500 / Vercel) gọi API từ trình duyệt ──
-# Mặc định mở cho mọi origin (phát triển local). Khi deploy, khai báo trong backend/.env:
-#   CORS_ORIGINS=https://hourglass.vercel.app,http://127.0.0.1:5500
-#   CORS_ORIGIN_REGEX=https://hourglass-.*\.vercel\.app      (tùy chọn: cho các bản Preview của Vercel)
-_cors_origins = [o.strip().rstrip("/") for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
-# Luôn cho phép frontend chạy local (Live Server :5500, Vite :5173, React :3000, http.server :8080…)
-# kể cả khi CORS_ORIGINS chỉ khai báo domain deploy → thành viên clone về không bị chặn CORS.
-_LOCAL_ORIGIN_REGEX = r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?"
+# ── CORS: cho phép Frontend (Live Server / Vercel / tunnel) gọi API từ trình duyệt ──
+# MẶC ĐỊNH (không cần cấu hình gì) đã chấp nhận:
+#   - http(s)://localhost | 127.0.0.1 | [::1] | 0.0.0.0  ở MỌI cổng (Live Server :5500, Vite :5173, :3000, :8080…)
+#   - IP mạng LAN (10.x, 192.168.x, 172.16–31.x) – thử trên điện thoại cùng Wi-Fi
+#   - https://*.vercel.app            (bản Production & mọi bản Preview của Vercel)
+#   - https://*.trycloudflare.com     (Cloudflare Quick Tunnel) · https://*.ngrok-free.app / *.ngrok.app / *.ngrok.io
+#   - "null" (trang mở trực tiếp bằng file://)
+# allow_credentials=True: dùng được cả cookie/credentials nếu sau này cần (Frontend hiện gửi Bearer token).
+# Mở rộng thêm trong backend/.env (KHÔNG thay thế danh sách mặc định):
+#   CORS_ORIGINS=https://hourglass.example.com,https://admin.example.com
+#   CORS_ORIGIN_REGEX=https://.*\.mydomain\.com
+#   CORS_ORIGINS=*   -> mở cho MỌI origin (chỉ dùng khi thử nghiệm; khi đó tắt allow_credentials theo chuẩn CORS)
+_DEFAULT_ORIGIN_REGEXES = [
+    r"https?://(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)(:\d+)?",
+    r"https?://(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?",
+    r"https://([a-z0-9-]+\.)*vercel\.app",
+    r"https://([a-z0-9-]+\.)*trycloudflare\.com",
+    r"https://([a-z0-9-]+\.)*(ngrok-free\.app|ngrok-free\.dev|ngrok\.app|ngrok\.io)",
+]
+_env_origins = [o.strip().rstrip("/") for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()]
+_allow_any_origin = "*" in _env_origins
 _custom_regex = os.environ.get("CORS_ORIGIN_REGEX", "").strip()
-_cors_regex = f"(?:{_LOCAL_ORIGIN_REGEX})|(?:{_custom_regex})" if _custom_regex else _LOCAL_ORIGIN_REGEX
+_cors_regex = "|".join(f"(?:{r})" for r in _DEFAULT_ORIGIN_REGEXES + ([_custom_regex] if _custom_regex else []))
+CORS_ALLOWED_ORIGINS = ["*"] if _allow_any_origin else (["null"] + [o for o in _env_origins if o != "null"])
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins or ["*"],
-    allow_origin_regex=_cors_regex,
-    allow_credentials="*" not in _cors_origins,   # Frontend dùng Bearer token, không cần cookie
+    allow_origins=CORS_ALLOWED_ORIGINS,
+    allow_origin_regex=_cors_regex,              # Starlette so khớp TOÀN BỘ chuỗi origin (re.fullmatch)
+    allow_credentials=not _allow_any_origin,     # "*" + credentials bị trình duyệt từ chối theo chuẩn CORS
     allow_methods=["*"],
-    allow_headers=["*"],
+    allow_headers=["*"],                         # gồm Authorization, Content-Type, ngrok-skip-browser-warning…
+    expose_headers=["Content-Disposition"],      # cho phép đọc tên file khi tải CV
+    max_age=600,                                 # trình duyệt nhớ kết quả preflight 10 phút -> ít request OPTIONS
 )
 
 # ── Rate limiter (tùy chọn nếu cài đặt slowapi) ──────────
@@ -170,11 +192,9 @@ async def validation_exception_handler(
         "; ".join(messages) if messages else "Dữ liệu gửi lên không hợp lệ."
     )
 
-    status_code = (
-        status.HTTP_422_UNPROCESSABLE_ENTITY
-        if request.url.path.startswith("/api/")
-        else status.HTTP_400_BAD_REQUEST
-    )
+    # Lỗi kiểm tra dữ liệu (Pydantic) luôn là 422 ở MỌI nhóm route (/api/..., /users/..., /jobs/...)
+    # – trước đây route ngoài /api/ trả 400 làm Frontend & test không phân biệt được với lỗi nghiệp vụ.
+    status_code = 422
     return JSONResponse(
         status_code=status_code,
         content={
@@ -241,6 +261,40 @@ async def global_unhandled_exception_handler(
     )
 
 
+class _CatchUnhandledInsideCORS:
+    """Lỗi chưa bắt (500) vốn được xử lý ở middleware NGOÀI CÙNG của Starlette -> phản hồi thiếu header CORS,
+    trình duyệt (Frontend trên Vercel / tunnel) chỉ báo "CORS error" và che mất lỗi thật.
+    Middleware này nằm BÊN TRONG CORSMiddleware, đổi lỗi thành JSON 500 nên luôn có header CORS."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def _send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, _send)
+        except Exception as exc:  # noqa: BLE001
+            if started:
+                raise
+            logging.getLogger("hourglass").exception("Lỗi chưa xử lý: %s %s", scope.get("method"), scope.get("path"))
+            response = await global_unhandled_exception_handler(Request(scope), exc)
+            await response(scope, receive, send)
+
+
+# user_middleware[0] là lớp ngoài cùng -> thêm vào CUỐI để nằm trong CORSMiddleware
+app.user_middleware.append(Middleware(_CatchUnhandledInsideCORS))
+
+
 # ── Phục vụ giao diện kiểm thử tĩnh và các file CV đã upload ──
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
@@ -279,12 +333,41 @@ def _fmt_time(val) -> str | None:
     return str(val)
 
 
+# Ghi chú log trạng thái "interview" do NTD gửi (giờ địa phương, không kèm múi giờ):
+#   "YYYY-MM-DDTHH:MM"                          – giờ bắt đầu
+#   "YYYY-MM-DDTHH:MM-HH:MM"                    – kèm giờ kết thúc (khung giờ)
+#   "... | <địa điểm / link họp>"               – kèm địa điểm
+# Parser dùng chung với kiểm tra trùng lịch ca làm việc (app/services/interview_utils.py)
+from app.services.interview_utils import parse_interview_note  # noqa: E402
+_AUTO_NOTE_PREFIXES = ("Cập nhật trạng thái",)   # ghi chú tự sinh của Frontend, không phải lý do
+
+
+def _status_extras(ap, log) -> dict:
+    """interview_at ('YYYY-MM-DDTHH:MM') + interview_location khi đơn ở bước phỏng vấn; status_reason khi bị từ chối."""
+    status_name = ap.status.value if hasattr(ap.status, "value") else str(ap.status or "")
+    note = (log.note or "").strip() if log is not None else ""
+    extras = {"interview_at": "", "interview_end_at": "", "interview_location": "", "status_reason": ""}
+    if status_name == "interview" and note:
+        iv = parse_interview_note(note)
+        if iv:
+            extras["interview_at"] = f"{iv['date']}T{iv['start']}"
+            if iv["end"]:
+                extras["interview_end_at"] = f"{iv['date']}T{iv['end']}"
+            extras["interview_location"] = iv["location"]
+    elif status_name == "rejected" and note and not note.startswith(_AUTO_NOTE_PREFIXES):
+        extras["status_reason"] = note
+    return extras
+
+
 @app.get(
     "/api/bootstrap",
     tags=["System"],
     summary="Đồng bộ toàn bộ dữ liệu hệ thống cho Frontend",
 )
-def bootstrap_frontend_data(db: Session = Depends(get_db)):
+def bootstrap_frontend_data(
+    db: Session = Depends(get_db),
+    viewer: models.User | None = Depends(get_tolerant_user),
+):
     """Trả về toàn bộ các bảng dữ liệu đã chuẩn hóa khớp 100% cấu trúc Frontend."""
     users_rows = db.query(models.User).order_by(models.User.id.asc()).all()
     student_rows = (
@@ -313,6 +396,14 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
         .all()
     )
     job_rows = db.query(models.Job).order_by(models.Job.id.asc()).all()
+    # Không lộ tin chưa duyệt / bị từ chối / bị khóa cho khách: khách chỉ nhận tin "approved";
+    # NTD nhận thêm tin của mình, SV thêm tin đã ứng tuyển/đã lưu, Admin nhận tất cả.
+    extra_ids = visible_job_ids_for(db, viewer)
+    if extra_ids is not None:
+        job_rows = [
+            j for j in job_rows
+            if j.status == models.JobStatusEnum.APPROVED or j.id in extra_ids
+        ]
     save_rows = (
         db.query(models.JobSave).order_by(models.JobSave.id.asc()).all()
     )
@@ -343,6 +434,15 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
     report_rows = (
         db.query(models.Report).order_by(models.Report.id.asc()).all()
     )
+    # Khiếu nại chứa lý do & người gửi: chỉ Admin thấy tất cả; người khác chỉ thấy khiếu nại của chính mình
+    # (trước đây /api/bootstrap trả toàn bộ khiếu nại cho bất kỳ ai)
+    if viewer is None:
+        report_rows = []
+    elif viewer.role != models.RoleEnum.ADMIN:
+        report_rows = [r for r in report_rows if r.reporter_id == viewer.id]
+    latest_logs: dict = {}
+    for lg in log_rows:   # log_rows sắp xếp theo id tăng dần -> giữ log MỚI NHẤT của từng (đơn, trạng thái)
+        latest_logs[(lg.application_id, lg.status_id)] = lg
     review_rows = (
         db.query(models.Review).order_by(models.Review.id.asc()).all()
     )
@@ -374,7 +474,7 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
                 "bio": s.bio or "",
                 "address": s.address or "",
                 "date_of_birth": _fmt_date(s.date_of_birth),
-                "avatar_url": s.avatar_url or "",
+                "avatar_url": normalize_upload_url(s.avatar_url) or "",
                 "skills": load_skills(s.skills),  # mảng chuỗi; null = chưa từng lưu
                 "created_at": _fmt_dt(s.created_at),
                 "updated_at": _fmt_dt(s.updated_at),
@@ -391,7 +491,7 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
                 "company_phone": e.company_phone or "",
                 "industry": e.industry or "",
                 "description": e.description or "",
-                "logo_url": e.logo_url or "",
+                "logo_url": normalize_upload_url(e.logo_url) or "",
                 "verified": bool(e.verified),
                 "created_at": _fmt_dt(e.created_at),
                 "updated_at": _fmt_dt(e.updated_at),
@@ -457,7 +557,7 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
                 "benefits": j.benefits or "",
                 "start_date": _fmt_date(j.start_date),
                 "end_date": _fmt_date(j.end_date),
-                "image_url": j.image_url or "",
+                "image_url": normalize_upload_url(j.image_url) or "",
                 "status": j.status.value
                 if hasattr(j.status, "value")
                 else str(j.status),
@@ -493,7 +593,7 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
                 "id": cv.id,
                 "student_id": cv.student_id,
                 "file_name": cv.file_name,
-                "file_url": cv.file_url,
+                "file_url": normalize_upload_url(cv.file_url) or "",
                 "file_type": cv.file_type.value
                 if hasattr(cv.file_type, "value")
                 else str(cv.file_type),
@@ -508,7 +608,12 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
                 "student_id": ap.student_id,
                 "job_id": ap.job_id,
                 "cv_id": ap.cv_id,
+                # Đường dẫn CV chuẩn "/uploads/..." -> NTD mở được CV kể cả khi bản ghi cvs không còn trong danh sách
+                "cv_url": normalize_upload_url(ap.cv.file_url) if ap.cv else "",
                 "status_id": ap.status_id,
+                # Lịch phỏng vấn / lý do từ chối không có cột riêng: lấy từ ghi chú của log trạng thái
+                # hiện tại -> NTD & Sinh viên vẫn thấy sau khi tải lại trang (trước đây mất khi đồng bộ)
+                **_status_extras(ap, latest_logs.get((ap.id, ap.status_id))),
                 "cover_letter": ap.cover_letter or "",
                 "applied_at": _fmt_dt(ap.applied_at),
                 "reviewed_at": _fmt_dt(ap.reviewed_at),
@@ -552,8 +657,14 @@ def bootstrap_frontend_data(db: Session = Depends(get_db)):
                 "note": sc.note or "",
                 "created_at": _fmt_dt(sc.created_at),
                 "updated_at": _fmt_dt(sc.updated_at),
+                # Trạng thái xác nhận ca tách từ tiền tố [STATUS:...] của note
+                "shift_status": _sp["shift_status"],          # pending | accepted | rejected
+                "clean_note": _sp["clean_note"],
+                "decline_reason": _sp["decline_reason"],
+                "assigned_by_employer": _sp["has_status"],    # ca do NTD phân công
             }
             for sc in sched_rows
+            for _sp in (parse_schedule_note(sc.note),)
         ],
         "reports": [
             {

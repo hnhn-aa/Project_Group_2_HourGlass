@@ -322,8 +322,9 @@ class RegressionAllRoles(unittest.TestCase):
         job = r.json["job"]
         self.assertEqual(job["status"], "pending")
         self.assertEqual(job["image_url"], self.state["image_url"], "Tin không lưu image_url đã upload")
-        detail = api("GET", f"/api/jobs/{job['id']}")
-        self.expect(detail, 200, "Xem chi tiết tin")
+        detail = api("GET", f"/api/jobs/{job['id']}", token=self.state["emp_token"])
+        self.expect(detail, 200, "Chủ tin xem chi tiết tin chờ duyệt")
+        self.expect(api("GET", f"/api/jobs/{job['id']}"), 404, "Khách không xem được tin chờ duyệt")
         self.assertEqual(detail.json["job"]["image_url"], self.state["image_url"])
         self.state.update(job_id=job["id"], job_title=title, keyword=uniq)
         return f"jobs.id={job['id']} · “{title}”"
@@ -404,10 +405,10 @@ class RegressionAllRoles(unittest.TestCase):
                   payload={"student_id": self.state["student_id"], "job_id": self.state["job_id"],
                            "cv_url": self.state["cv_url"]})
         self.expect(dup, 409, "Nộp trùng")
-        _, other = self.login(OTHER_STUDENT_EMAIL)
+        other_token, other = self.login(OTHER_STUDENT_EMAIL)
         sid2 = next(s["id"] for s in self.boot["student_profiles"] if s["user_id"] == other["id"])
         bad = api("POST", "/api/applications", form={"job_id": str(self.state["job_id"]), "student_id": str(sid2)},
-                  files={"cv_file": ("cv.txt", b"plain text", "text/plain")})
+                  files={"cv_file": ("cv.txt", b"plain text", "text/plain")}, token=other_token)
         self.expect(bad, 400, "CV sai định dạng")
 
     @step("SV-05", "Cập nhật hồ sơ cá nhân & dữ liệu được lưu bền", needs=("st_token",))
@@ -430,9 +431,14 @@ class RegressionAllRoles(unittest.TestCase):
         dup_email = api("PUT", f"/api/students/{sid}", {"email": OTHER_STUDENT_EMAIL}, token=self.state["st_token"])
         self.expect(dup_email, 409, "Đổi sang email đã tồn tại")
 
-    @step("SV-06", "Gửi đánh giá nhà tuyển dụng; điểm uy tín cập nhật; chặn đánh giá trùng",
-          needs=("st_token", "emp_user", "job_id"))
-    def test_12_student_review(self):
+    @step("SV-06", "NTD nhận ứng viên -> Sinh viên đánh giá nhà tuyển dụng; điểm uy tín cập nhật; chặn đánh giá trùng",
+          needs=("st_token", "emp_token", "emp_user", "job_id", "application_id"))
+    def test_14b_student_review(self):
+        # Quy tắc nghiệp vụ: chỉ được đánh giá khi đơn ứng tuyển đã được chấp nhận (accepted)
+        for st in ("interview", "accepted"):
+            mv = api("PATCH", f"/api/applications/{self.state['application_id']}/status",
+                     {"status": st, "note": "Kiểm thử hồi quy"}, token=self.state["emp_token"])
+            self.expect(mv, 200, f"Chuyển trạng thái hồ sơ -> {st}")
         target = self.state["emp_user"]["id"]
         before = api("GET", f"/api/users/{target}/reputation").json["total_reviews"]
         body = {"reviewer_id": self.state["st_user"]["id"], "target_id": target, "job_id": self.state["job_id"],
@@ -496,8 +502,9 @@ class RegressionAllRoles(unittest.TestCase):
         self.expect(r, 200, "Xử lý khiếu nại")
         self.assertEqual(r.json["report"]["status"], "resolved")
         self.assertTrue(r.json["job_removed"], "Tin vi phạm không bị gỡ")
-        job = api("GET", f"/api/jobs/{self.state['job_id']}").json["job"]
+        job = api("GET", f"/api/jobs/{self.state['job_id']}", token=tok).json["job"]
         self.assertEqual(job["status"], "rejected")
+        self.expect(api("GET", f"/api/jobs/{self.state['job_id']}"), 404, "Khách không xem được tin đã gỡ")
         public = api("GET", "/api/jobs", query=f"keyword={self.state['keyword']}").json["jobs"]
         self.assertEqual(public, [], "Tin đã gỡ vẫn hiển thị công khai")
         again = api("PATCH", f"/api/admin/reports/{rid}", {"status": "rejected", "admin_note": "x"}, token=tok)

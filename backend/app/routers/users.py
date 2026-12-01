@@ -390,15 +390,16 @@ def update_recruiter_by_id_api(
     "/api/recruiters/{recruiter_id}/verify",
     tags=["Catalogs"],
     summary="Admin xác minh hoặc hủy xác minh doanh nghiệp",
-    dependencies=[Depends(verify_admin_or_internal)],
 )
 def verify_recruiter_api(
     recruiter_id: int,
     db: DbSession,
     payload: dict = Body(...),
+    current_user: User | None = Depends(verify_admin_or_internal),
 ):
+    # Truyền Admin đang thao tác xuống service: kiểm tra "chính chủ hoặc Admin" nhận diện đúng quyền Admin
     rec = update_employer_profile_by_id(
-        db, recruiter_id, {"verified": bool(payload.get("verified", True))}
+        db, recruiter_id, {"verified": bool(payload.get("verified", True))}, acting_user=current_user
     )
     return {
         "success": True,

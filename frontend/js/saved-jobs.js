@@ -1,10 +1,13 @@
 /* =========================================================
    saved-jobs.js – Việc làm đã lưu & Đã xem gần đây (localStorage)
    ---------------------------------------------------------
-   localStorage:
-     hourglass_saved_jobs   [{ uid, id, title, company, location, salary, logo, color, saved_at }]
-     hourglass_recent_jobs  [{ uid, id, title, company, location, salary, logo, color, viewed_at }]
-       - uid: tài khoản sở hữu mục (0 = khách chưa đăng nhập) -> mỗi tài khoản một danh sách
+   localStorage (TÁCH KEY THEO user_id -> đổi tài khoản trên cùng trình duyệt không bị lẫn danh sách):
+     hourglass_saved_jobs_<uid>    [{ uid, id, title, company, location, salary, logo, color, saved_at }]
+     hourglass_recent_jobs_<uid>   [{ uid, id, title, company, location, salary, logo, color, viewed_at }]
+     hourglass_saved_pending_<uid> { <jobId>: true|false }  thao tác lưu/bỏ lưu CHƯA được Backend xác nhận
+       - uid 0 = khách chưa đăng nhập; dữ liệu key dùng chung cũ (hourglass_saved_jobs) tự chuyển sang key riêng
+       - Sinh viên đăng nhập: Backend (bảng job_saves) là nguồn dữ liệu chuẩn – mỗi lần /api/bootstrap trả về,
+         danh sách được đối chiếu lại (thêm & bớt) rồi áp các thao tác còn chờ.
        - Lưu kèm "ảnh chụp" thông tin tin tuyển dụng để vẫn hiển thị được khi tin
          không còn trong danh sách công khai (hết hạn / bị gỡ).
        - Đã xem gần đây: tối đa 10 tin / tài khoản, tin mới nhất ở đầu, không trùng lặp.
@@ -26,9 +29,12 @@
   var HG = window.HG;
   if (!HG) return;
 
-  var KEY_SAVED = 'hourglass_saved_jobs';
-  var KEY_RECENT = 'hourglass_recent_jobs';
-  var KEY_INIT = 'hourglass_saved_jobs_init';   /* uid đã được khởi tạo từ dữ liệu cũ / Backend */
+  var KEY_SAVED = 'hourglass_saved_jobs';        /* tiền tố – key thật: hourglass_saved_jobs_<uid> */
+  var KEY_RECENT = 'hourglass_recent_jobs';       /* tiền tố – key thật: hourglass_recent_jobs_<uid> */
+  var KEY_PENDING = 'hourglass_saved_pending_';   /* + uid */
+  var KEY_INIT = 'hourglass_saved_jobs_init';     /* uid đã chuyển dữ liệu từ khóa rất cũ hg_saved_<uid> */
+  function savedKey(u) { return KEY_SAVED + '_' + u; }
+  function recentKey(u) { return KEY_RECENT + '_' + u; }
   var MAX_RECENT = 10;
   var MAX_ENTRIES = 300;                          /* chặn phình localStorage khi nhiều tài khoản dùng chung máy */
 
@@ -44,6 +50,35 @@
     }
   }
   function uid() { var u = HG.user && HG.user(); return u ? u.id : 0; }
+
+  /* Chuyển dữ liệu từ key dùng chung (phiên bản cũ, mọi tài khoản chung 1 mảng) sang key riêng của tài khoản */
+  var splitDone = {};
+  function splitShared(sharedKey, u) {
+    var tag = sharedKey + ':' + u;
+    if (splitDone[tag]) return;
+    splitDone[tag] = true;
+    var shared = readList(sharedKey);
+    if (!shared.length) return;
+    var mine = shared.filter(function (x) { return x && x.uid === u; });
+    if (mine.length) {
+      var key = sharedKey + '_' + u, cur = readList(key), have = {};
+      cur.forEach(function (x) { have[x.id] = true; });
+      mine.forEach(function (x) { if (!have[x.id]) cur.push(x); });
+      writeList(key, cur);
+    }
+    var rest = shared.filter(function (x) { return !x || x.uid !== u; });
+    try { if (rest.length) localStorage.setItem(sharedKey, JSON.stringify(rest)); else localStorage.removeItem(sharedKey); } catch (e) {}
+  }
+  function readSaved(u) { splitShared(KEY_SAVED, u); return readList(savedKey(u)); }
+  function writeSaved(u, list) { return writeList(savedKey(u), list); }
+  function readRecent(u) { splitShared(KEY_RECENT, u); return readList(recentKey(u)); }
+  function writeRecent(u, list) { return writeList(recentKey(u), list); }
+  function readPending(u) {
+    try { var v = JSON.parse(localStorage.getItem(KEY_PENDING + u)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+  }
+  function writePending(u, map) {
+    try { if (Object.keys(map).length) localStorage.setItem(KEY_PENDING + u, JSON.stringify(map)); else localStorage.removeItem(KEY_PENDING + u); } catch (e) {}
+  }
   function nowIso() { return new Date().toISOString(); }
   function emit(kind, id, saved) {
     try { document.dispatchEvent(new CustomEvent('hg:saved-change', { detail: { kind: kind, id: id, saved: saved } })); } catch (e) {}
@@ -78,66 +113,73 @@
     var legacy = null;
     try { legacy = JSON.parse(localStorage.getItem('hg_saved_' + u)); } catch (e) {}
     if (Array.isArray(legacy) && legacy.length) {
-      var all = readList(KEY_SAVED), mine = {};
-      all.forEach(function (x) { if (x.uid === u) mine[x.id] = true; });
+      var all = readSaved(u), mine = {};
+      all.forEach(function (x) { mine[x.id] = true; });
       legacy.forEach(function (jid) {
         jid = Number(jid);
         if (jid && !mine[jid]) all.push(withSnapshot({ uid: u, id: jid, saved_at: nowIso() }));
       });
-      writeList(KEY_SAVED, all);
+      writeSaved(u, all);
     }
     try { localStorage.removeItem('hg_saved_' + u); } catch (e) {}
     if (Array.isArray(legacy)) { done.push(u); writeList(KEY_INIT, done); }
   }
 
-  /* Lần đầu có dữ liệu Backend: gộp job_saves của sinh viên (lưu từ thiết bị khác) */
+  /* Đối chiếu với Backend sau MỖI lần đồng bộ (/api/bootstrap): danh sách của sinh viên = job_saves trên DB
+     (lưu/bỏ lưu từ thiết bị / trình duyệt khác đều cập nhật), rồi áp các thao tác còn chờ Backend xác nhận.
+     Trước đây chỉ gộp MỘT lần/tài khoản/trình duyệt và chỉ thêm, không bớt -> lệch với DB, nút toggle đảo ngược. */
   function mergeBackendSaves() {
     var u = HG.user && HG.user();
     if (!u || u.role !== 'student' || !HG.apiLive || typeof job_saves === 'undefined') return;
-    var done = readList(KEY_INIT);
-    if (done.indexOf(u.id) !== -1) return;
-    var sid = HG.studentId(u), all = readList(KEY_SAVED), mine = {}, added = 0;
-    all.forEach(function (x) { if (x.uid === u.id) mine[x.id] = true; });
-    job_saves.forEach(function (s) {
-      if (s.student_id === sid && !mine[s.job_id]) { all.push(withSnapshot({ uid: u.id, id: s.job_id, saved_at: s.created_at || nowIso() })); added++; }
+    var sid = HG.studentId(u);
+    if (!sid) return;
+    var want = {};
+    job_saves.forEach(function (s) { if (s && s.student_id === sid) want[Number(s.job_id)] = s.created_at || nowIso(); });
+    var pending = readPending(u.id);
+    Object.keys(pending).forEach(function (k) { if (pending[k]) { if (!want[k]) want[k] = nowIso(); } else delete want[k]; });
+    var cur = readSaved(u.id), byId = {}, changed = false;
+    cur.forEach(function (x) { byId[x.id] = x; });
+    var next = cur.filter(function (x) { if (want[x.id]) return true; changed = true; return false; });
+    Object.keys(want).forEach(function (k) {
+      var id = Number(k);
+      if (!byId[id]) { next.push(withSnapshot({ uid: u.id, id: id, saved_at: want[k] })); changed = true; }
     });
-    if (added) writeList(KEY_SAVED, all);
-    done.push(u.id); writeList(KEY_INIT, done);
-    if (added) { paint(); emit('saved', null, true); }
+    if (changed) { writeSaved(u.id, next); paint(); emit('saved', null, null); }
+    if (Object.keys(pending).length && typeof HG.flushPendingSaves === 'function') HG.flushPendingSaves();
   }
 
   /* ───────────── Việc làm đã lưu ───────────── */
   function list() {
     var u = uid();
     migrateLegacy(u);
-    return readList(KEY_SAVED).filter(function (x) { return x.uid === u; })
+    return readSaved(u).filter(function (x) { return x && x.uid === u; })
       .sort(function (a, b) { return String(b.saved_at || '').localeCompare(String(a.saved_at || '')); });
   }
   function ids() { return list().map(function (x) { return x.id; }); }
-  function has(id) { id = Number(id); var u = uid(); return readList(KEY_SAVED).some(function (x) { return x.uid === u && x.id === id; }); }
+  function has(id) { id = Number(id); var u = uid(); return readSaved(u).some(function (x) { return x.uid === u && x.id === id; }); }
 
   function add(id) {
     id = Number(id); if (!id) return false;
-    var u = uid(), all = readList(KEY_SAVED);
+    var u = uid(), all = readSaved(u);
     if (all.some(function (x) { return x.uid === u && x.id === id; })) return true;
     all.unshift(withSnapshot({ uid: u, id: id, saved_at: nowIso() }));
-    if (!writeList(KEY_SAVED, all)) return false;
+    if (!writeSaved(u, all)) return false;
     emit('saved', id, true); paint();
     return true;
   }
   function remove(id) {
     id = Number(id);
-    var u = uid(), all = readList(KEY_SAVED);
+    var u = uid(), all = readSaved(u);
     var next = all.filter(function (x) { return !(x.uid === u && x.id === id); });
     if (next.length === all.length) return false;
-    writeList(KEY_SAVED, next);
+    writeSaved(u, next);
     emit('saved', id, false); paint();
     return true;
   }
   function toggle(id) { if (has(id)) { remove(id); return false; } return add(id); }
   function clear() {
     var u = uid(), removed = list().map(function (x) { return x.id; });
-    writeList(KEY_SAVED, readList(KEY_SAVED).filter(function (x) { return x.uid !== u; }));
+    writeSaved(u, []);
     emit('saved', null, false); paint();
     return removed;
   }
@@ -145,7 +187,7 @@
   /* ───────────── Đã xem gần đây (tối đa 10) ───────────── */
   function recent() {
     var u = uid();
-    return readList(KEY_RECENT).filter(function (x) { return x.uid === u; })
+    return readRecent(u).filter(function (x) { return x && x.uid === u; })
       .sort(function (a, b) { return String(b.viewed_at || '').localeCompare(String(a.viewed_at || '')); })
       .slice(0, MAX_RECENT);
   }
@@ -153,20 +195,19 @@
     var id = typeof jobOrId === 'object' && jobOrId ? Number(jobOrId.id) : Number(jobOrId);
     if (!id) return;
     var u = uid();
-    var others = readList(KEY_RECENT).filter(function (x) { return x.uid !== u; });
     var mine = recent().filter(function (x) { return x.id !== id; });
     mine.unshift(withSnapshot({ uid: u, id: id, viewed_at: nowIso() }, jobOrId));
-    writeList(KEY_RECENT, mine.slice(0, MAX_RECENT).concat(others));
+    writeRecent(u, mine.slice(0, MAX_RECENT));
     emit('recent', id, true);
   }
   function removeRecent(id) {
     id = Number(id); var u = uid();
-    writeList(KEY_RECENT, readList(KEY_RECENT).filter(function (x) { return !(x.uid === u && x.id === id); }));
+    writeRecent(u, readRecent(u).filter(function (x) { return !(x.uid === u && x.id === id); }));
     emit('recent', id, false);
   }
   function clearRecent() {
     var u = uid();
-    writeList(KEY_RECENT, readList(KEY_RECENT).filter(function (x) { return x.uid !== u; }));
+    writeRecent(u, []);
     emit('recent', null, false);
   }
 
@@ -199,15 +240,21 @@
     KEY_SAVED: KEY_SAVED, KEY_RECENT: KEY_RECENT, MAX_RECENT: MAX_RECENT,
     list: list, ids: ids, has: has, add: add, remove: remove, toggle: toggle, clear: clear,
     recent: recent, addRecent: addRecent, removeRecent: removeRecent, clearRecent: clearRecent,
-    paint: paint
+    paint: paint,
+    /* Thao tác chờ Backend xác nhận (adapter.js gửi lại cho tới khi DB khớp) */
+    pending: function () { return readPending(uid()); },
+    setPending: function (id, desired) { var u = uid(), m = readPending(u); m[Number(id)] = !!desired; writePending(u, m); },
+    clearPending: function (id) { var u = uid(), m = readPending(u); delete m[Number(id)]; writePending(u, m); },
+    reconcile: mergeBackendSaves
   };
 
   if (typeof window.addEventListener === 'function') {
     /* Thay đổi ở tab khác của trình duyệt -> cập nhật tức thời */
     window.addEventListener('storage', function (e) {
-      if (e.key === KEY_SAVED || e.key === KEY_RECENT) {
+      var k = e.key || '';
+      if (k === savedKey(uid()) || k === recentKey(uid())) {
         paint();
-        emit(e.key === KEY_SAVED ? 'saved' : 'recent', null, null);
+        emit(k === savedKey(uid()) ? 'saved' : 'recent', null, null);
       }
     });
     window.addEventListener('languageChanged', function () { paint(); });

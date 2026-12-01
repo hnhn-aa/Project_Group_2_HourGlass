@@ -2,7 +2,7 @@ import math
 from datetime import date, datetime
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, or_
+from sqlalchemy import String, and_, cast, func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.job import (
@@ -24,6 +24,12 @@ from app.schemas.jobs import (
     JobReviewSchema,
     JobUpdateSchema,
 )
+
+
+def _status_is(status_value: JobStatusEnum | str):
+    """Điều kiện lọc Job.status KHÔNG phân biệt hoa/thường ('pending' khớp cả 'PENDING' trong DB cũ)."""
+    value = status_value.value if isinstance(status_value, JobStatusEnum) else str(status_value)
+    return func.lower(cast(Job.status, String)) == value.strip().lower()
 
 
 def _get_recruiter_profile_or_404(
@@ -62,6 +68,54 @@ def get_or_create_employer_profile(db: Session, user: User) -> EmployerProfile:
     db.add(profile)
     db.flush()
     return profile
+
+
+def visible_job_ids_for(db: Session, user: User | None) -> set[int] | None:
+    """Tập id tin KHÔNG công khai mà người xem vẫn được thấy; None = Admin (thấy tất cả).
+
+    - Khách: chỉ tin "approved" (tập rỗng)
+    - Nhà tuyển dụng: + tin của chính mình (mọi trạng thái)
+    - Sinh viên: + tin mình đã ứng tuyển / đã lưu (để "Đơn ứng tuyển", "Việc đã lưu" không mất thông tin khi tin bị khóa)
+    """
+    from app.models.application import Application
+
+    if user is None:
+        return set()
+    if user.role == RoleEnum.ADMIN:
+        return None
+    if user.role in (RoleEnum.EMPLOYER, RoleEnum.RECRUITER):
+        prof = db.query(EmployerProfile).filter(EmployerProfile.user_id == user.id).first()
+        q = db.query(Job.id).filter(
+            or_(Job.employer_id == user.id, Job.recruiter_id == (prof.id if prof else -1))
+        )
+        return {row[0] for row in q.all()}
+    if user.role == RoleEnum.STUDENT:
+        sp = db.query(StudentProfile).filter(StudentProfile.user_id == user.id).first()
+        if not sp:
+            return set()
+        ids = {row[0] for row in db.query(Application.job_id).filter(Application.student_id == sp.id).all()}
+        ids |= {row[0] for row in db.query(JobSave.job_id).filter(JobSave.student_id == sp.id).all()}
+        return ids
+    return set()
+
+
+def can_view_job(db: Session, job: Job, user: User | None) -> bool:
+    if job.status == JobStatusEnum.APPROVED:
+        return True
+    allowed = visible_job_ids_for(db, user)
+    return allowed is None or job.id in allowed
+
+
+def get_visible_job_or_404(db: Session, job_id: int, user: User | None) -> Job:
+    """Chi tiết tin cho trang công khai: tin chưa duyệt / bị từ chối / bị khóa trả 404 như không tồn tại
+    (trước đây ai biết id cũng xem được nội dung tin "pending" / "rejected")."""
+    job = _get_job_or_404(db, job_id)
+    if not can_view_job(db, job, user):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy tin tuyển dụng (jobs.id = {job_id})",
+        )
+    return job
 
 
 def _get_job_or_404(db: Session, job_id: int) -> Job:
@@ -210,7 +264,7 @@ def get_jobs(
 ) -> dict:
     q = db.query(Job)
     if job_status:
-        q = q.filter(Job.status == job_status)
+        q = q.filter(_status_is(job_status))
     if keyword:
         kw = f"%{keyword.strip()}%"
         q = q.filter(
@@ -363,8 +417,8 @@ def get_all_jobs_admin(
 ) -> list[Job]:
     q = db.query(Job)
     if job_status:
-        q = q.filter(Job.status == job_status)
-    return q.order_by(Job.created_at.desc()).all()
+        q = q.filter(_status_is(job_status))
+    return q.order_by(Job.created_at.desc(), Job.id.desc()).all()
 
 
 # ═══════════════════════ JOB (Tích hợp từ Nhánh A) ══════
@@ -458,6 +512,7 @@ def get_jobs_v1(
 ) -> tuple[int, list[Job]]:
     query = db.query(Job)
 
+    status_filter = (status_filter or "").strip()
     if status_filter and status_filter.lower() != "all":
         try:
             status_enum = JobStatusEnum(status_filter.lower())
@@ -466,7 +521,7 @@ def get_jobs_v1(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Trạng thái tin tuyển dụng phải là pending, approved, rejected, closed hoặc all",
             ) from None
-        query = query.filter(Job.status == status_enum)
+        query = query.filter(_status_is(status_enum))
 
     if keyword:
         pattern = f"%{keyword.strip()}%"
@@ -547,12 +602,9 @@ def review_new_job(
             .filter(AdminProfile.id == review_data.approved_by)
             .first()
         )
-        if not admin_profile:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Không tìm thấy hồ sơ Admin (admin_profiles.id = {review_data.approved_by})",
-            )
-    else:
+    if admin_profile is None:
+        # Frontend gửi approved_by mặc định = 1 khi tài khoản Admin chưa có hồ sơ (VD được cấp quyền Admin
+        # sau này). Không chặn thao tác duyệt vì thiếu hồ sơ: ghi nhận theo hồ sơ Admin đầu tiên (nếu có).
         admin_profile = (
             db.query(AdminProfile).order_by(AdminProfile.id.asc()).first()
         )

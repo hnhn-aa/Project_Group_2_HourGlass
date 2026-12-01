@@ -23,6 +23,30 @@ def _enum_values(enum_cls: type[Enum]) -> list[str]:
     return [e.value for e in enum_cls]
 
 
+class TolerantEnum(SAEnum):
+    """SAEnum đọc được giá trị lệch chữ hoa/thường trong DB.
+
+    Hệ thống lưu giá trị chữ thường ('pending', 'part-time'...). Nhưng DB tạo từ phiên bản cũ
+    (SQLAlchemy mặc định lưu TÊN enum: 'PENDING', 'PART_TIME'), cột MySQL ENUM('PENDING',...)
+    hoặc bản ghi nhập tay qua SQL có thể chứa giá trị chữ hoa. Với SAEnum thường, chỉ MỘT bản ghi
+    như vậy cũng làm mọi truy vấn đọc bảng jobs (vd: /api/bootstrap) lỗi 500 (LookupError).
+    Lớp này chỉ nới lỏng bước ĐỌC; DDL & giá trị ghi xuống giữ nguyên -> không đổi cấu trúc DB.
+    """
+
+    cache_ok = True
+
+    def _object_value_for_elem(self, elem):
+        try:
+            return super()._object_value_for_elem(elem)
+        except LookupError:
+            if isinstance(elem, str) and self.enum_class is not None:
+                raw = elem.strip()
+                for member in self.enum_class:
+                    if raw.lower() in (str(member.value).lower(), member.name.lower()):
+                        return member
+            raise
+
+
 class JobTypeEnum(str, Enum):
     PART_TIME = "part-time"
     FULL_TIME = "full-time"
@@ -69,7 +93,7 @@ class JobLocation(Base):
     id = Column(Integer, primary_key=True, autoincrement=True, index=True)
     name = Column(String(150), nullable=False)
     type = Column(
-        SAEnum(LocationTypeEnum, values_callable=_enum_values), nullable=False
+        TolerantEnum(LocationTypeEnum, values_callable=_enum_values), nullable=False
     )
     parent_id = Column(
         Integer,
@@ -124,7 +148,7 @@ class Job(Base):
     salary_min = Column(Numeric(15, 2), nullable=True)
     salary_max = Column(Numeric(15, 2), nullable=True)
     job_type = Column(
-        SAEnum(JobTypeEnum, values_callable=_enum_values),
+        TolerantEnum(JobTypeEnum, values_callable=_enum_values),
         nullable=False,
         default=JobTypeEnum.PART_TIME,
     )
@@ -136,7 +160,7 @@ class Job(Base):
     end_date = Column(Date, nullable=True)
     image_url = Column(String(500), nullable=True)
     status = Column(
-        SAEnum(JobStatusEnum, values_callable=_enum_values),
+        TolerantEnum(JobStatusEnum, values_callable=_enum_values),
         nullable=False,
         default=JobStatusEnum.PENDING,
     )
