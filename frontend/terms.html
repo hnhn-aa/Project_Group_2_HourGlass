@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="lp.terms.page_title">Điều khoản sử dụng – HourGlass</title>
+  <meta name="description"
+    content="Điều khoản sử dụng HourGlass: quy định tài khoản Sinh viên & Nhà tuyển dụng, cam kết việc làm minh bạch không thu phí đặt cọc, kiểm duyệt tin đăng và quy trình xử lý vi phạm.">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/legal.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/config.js"></script>
+</head>
+
+<body>
+  <script src="js/icons.js"></script>
+
+  <div id="site-header"></div>
+
+  <main class="page-bg lp-page" data-legal-page="terms">
+
+    <!-- ================= HERO ================= -->
+    <section class="lp-hero">
+      <div class="container">
+        <span class="lp-eyebrow"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-file" /></svg>
+          <span data-i18n="lp.common_1">Văn bản pháp lý</span></span>
+        <h1>
+          <span data-i18n="lp.common_2">Điều khoản sử dụng</span>
+        </h1>
+        <p class="lp-hero-desc">
+          <span data-i18n="lp.terms.hero_1">Quy tắc chung giúp Sinh viên và Nhà tuyển dụng kết nối việc làm bán thời gian một cách minh bạch, an toàn và tôn trọng lẫn nhau trên HourGlass.</span>
+        </p>
+        <div class="lp-meta">
+          <span><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-calendar" /></svg>
+            <span data-i18n="lp.common_3">Cập nhật lần cuối: 01/11/2026</span></span>
+          <span><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-check" /></svg>
+            <span data-i18n="lp.common_4">Hiệu lực từ: 15/11/2026</span></span>
+          <span><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-clock" /></svg>
+            <span data-i18n="lp.terms.hero_2">Khoảng 10 phút đọc</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-body">
+      <div class="container">
+
+        <!-- ================= THANH CHUYỂN TRANG ================= -->
+        <nav class="lp-switchbar" aria-label="Văn bản pháp lý">
+          <div class="lp-switch">
+            <a href="terms.html" aria-current="page"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-file" /></svg>
+              <span data-i18n="lp.common_2">Điều khoản sử dụng</span></a>
+            <a href="privacy.html"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-lock" /></svg>
+              <span data-i18n="lp.common_5">Chính sách bảo mật</span></a>
+          </div>
+          <a class="secondary-btn lp-back" href="auth.html?mode=signup"><svg class="icon" width="16" height="16" aria-hidden="true" style="transform:rotate(180deg)"><use href="#i-arrow" /></svg>
+            <span data-i18n="lp.common_6">Quay lại trang Đăng ký</span></a>
+        </nav>
+
+        <div class="lp-layout">
+
+          <!-- ================= MỤC LỤC ================= -->
+          <aside class="lp-toc" id="lp-toc" aria-label="Mục lục">
+            <div class="lp-toc-head">
+              <p class="lp-toc-title"><svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-menu" /></svg>
+                <span data-i18n="lp.common_7">Mục lục</span></p>
+              <span class="lp-toc-current" id="lp-toc-current" aria-hidden="true"></span>
+              <button type="button" class="lp-toc-toggle" id="lp-toc-toggle" aria-expanded="false" aria-controls="lp-toc-list">
+                <span data-i18n="lp.ui.show">Xem</span>
+                <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-chevron" /></svg></button>
+            </div>
+            <ol id="lp-toc-list">
+              <li><a href="#tos-intro"><span data-i18n-html="lp.terms.toc_1">Giới thiệu &amp; chấp thuận</span></a></li>
+              <li><a href="#tos-definitions"><span data-i18n="lp.terms.toc_2">Định nghĩa</span></a></li>
+              <li><a href="#tos-accounts"><span data-i18n="lp.terms.toc_3">Tài khoản người dùng</span></a></li>
+              <li><a href="#tos-students"><span data-i18n="lp.terms.toc_4">Quy định với Sinh viên</span></a></li>
+              <li><a href="#tos-employers"><span data-i18n="lp.terms.toc_5">Quy định với Nhà tuyển dụng</span></a></li>
+              <li><a href="#tos-no-fee"><span data-i18n="lp.terms.toc_6">Cam kết không thu phí, đặt cọc</span></a></li>
+              <li><a href="#tos-postings"><span data-i18n-html="lp.terms.toc_7">Đăng tin &amp; kiểm duyệt</span></a></li>
+              <li><a href="#tos-hiring"><span data-i18n-html="lp.terms.toc_8">Ứng tuyển, phỏng vấn &amp; ca làm</span></a></li>
+              <li><a href="#tos-reviews"><span data-i18n-html="lp.terms.toc_9">Đánh giá &amp; báo cáo</span></a></li>
+              <li><a href="#tos-violations"><span data-i18n="lp.terms.toc_10">Xử lý vi phạm</span></a></li>
+              <li><a href="#tos-liability"><span data-i18n="lp.terms.toc_11">Giới hạn trách nhiệm</span></a></li>
+              <li><a href="#tos-ip"><span data-i18n="lp.terms.toc_12">Sở hữu trí tuệ</span></a></li>
+              <li><a href="#tos-law"><span data-i18n-html="lp.terms.toc_13">Luật áp dụng &amp; sửa đổi</span></a></li>
+            </ol>
+            <p class="lp-toc-foot">
+              <span data-i18n-html="lp.terms.toc_14">Xem thêm: <a href="privacy.html">Chính sách bảo mật</a></span>
+            </p>
+          </aside>
+
+          <!-- ================= NỘI DUNG ================= -->
+          <article class="lp-doc">
+
+            <div class="lp-summary">
+              <div><svg class="icon" width="22" height="22" aria-hidden="true"><use href="#i-shield" /></svg>
+                <strong><span data-i18n="lp.terms.summary_1">Không thu phí ứng viên</span></strong>
+                <p data-i18n="lp.terms.summary_2">Mọi khoản phí, đặt cọc, mua đồng phục từ sinh viên đều bị cấm tuyệt đối.</p></div>
+              <div><svg class="icon" width="22" height="22" aria-hidden="true"><use href="#i-building" /></svg>
+                <strong><span data-i18n="lp.terms.summary_3">Nhà tuyển dụng được xác minh</span></strong>
+                <p data-i18n="lp.terms.summary_4">Đối chiếu pháp nhân, địa chỉ và người liên hệ trước khi tin được hiển thị.</p></div>
+              <div><svg class="icon" width="22" height="22" aria-hidden="true"><use href="#i-calendar" /></svg>
+                <strong><span data-i18n="lp.terms.summary_5">Tôn trọng lịch học</span></strong>
+                <p data-i18n="lp.terms.summary_6">Ca làm phải được thoả thuận trước, không ép làm thêm giờ.</p></div>
+            </div>
+
+            <!-- 1 -->
+            <section class="lp-section" id="tos-intro">
+              <h2><span class="lp-num">1</span><span><span data-i18n-html="lp.terms.intro_1">Giới thiệu &amp; chấp thuận Điều khoản</span></span></h2>
+              <div data-i18n-html="lp.terms.intro_2">
+                <p><strong>HourGlass</strong> là nền tảng trực tuyến kết nối sinh viên đang tìm việc làm bán thời gian với các cá nhân, hộ kinh doanh và doanh nghiệp có nhu cầu tuyển dụng. HourGlass đóng vai trò <strong>trung gian kết nối</strong>: chúng tôi không phải là bên sử dụng lao động và không trực tiếp tham gia hợp đồng lao động giữa Sinh viên và Nhà tuyển dụng.</p>
+                <p>Khi tạo tài khoản, đánh dấu ô "Tôi đồng ý" tại trang đăng ký hoặc tiếp tục sử dụng dịch vụ, bạn xác nhận đã đọc, hiểu và đồng ý tuân thủ Điều khoản này cùng <a href="privacy.html">Chính sách bảo mật</a>. Nếu không đồng ý, vui lòng ngừng sử dụng HourGlass.</p>
+              </div>
+            </section>
+
+            <!-- 2 -->
+            <section class="lp-section" id="tos-definitions">
+              <h2><span class="lp-num">2</span><span><span data-i18n="lp.terms.toc_2">Định nghĩa</span></span></h2>
+              <ul data-i18n-html="lp.terms.definitions_1">
+                <li><strong>Sinh viên / Ứng viên:</strong> người dùng đăng ký với vai trò tìm việc, thường là học sinh – sinh viên từ đủ 16 tuổi.</li>
+                <li><strong>Nhà tuyển dụng:</strong> cá nhân, hộ kinh doanh hoặc tổ chức đăng tin và tuyển người qua HourGlass.</li>
+                <li><strong>Tin tuyển dụng:</strong> nội dung mô tả vị trí, công việc, địa điểm, ca làm, mức lương và quyền lợi do Nhà tuyển dụng đăng.</li>
+                <li><strong>Hồ sơ / CV:</strong> thông tin cá nhân, học vấn, kỹ năng, kinh nghiệm và lịch rảnh mà Sinh viên cung cấp.</li>
+                <li><strong>Ca làm:</strong> khung thời gian làm việc cụ thể đã được hai bên thống nhất.</li>
+              </ul>
+            </section>
+
+            <!-- 3 -->
+            <section class="lp-section" id="tos-accounts">
+              <h2><span class="lp-num">3</span><span><span data-i18n="lp.terms.toc_3">Tài khoản người dùng</span></span></h2>
+              <div data-i18n-html="lp.terms.accounts_1">
+                <ul>
+                  <li>Người dùng phải từ <strong>đủ 16 tuổi</strong>. Người dưới 18 tuổi cần có sự đồng ý của cha mẹ hoặc người giám hộ trước khi nhận việc, theo quy định của Bộ luật Lao động.</li>
+                  <li>Thông tin đăng ký (họ tên, email, số điện thoại, trường học, tên doanh nghiệp…) phải <strong>chính xác, đầy đủ</strong> và được cập nhật khi thay đổi.</li>
+                  <li>Mỗi cá nhân/doanh nghiệp chỉ được dùng <strong>một tài khoản cho mỗi vai trò</strong>. Không mua bán, cho thuê, chuyển nhượng hoặc dùng chung tài khoản.</li>
+                  <li>Bạn chịu trách nhiệm bảo mật mật khẩu và mọi hoạt động phát sinh từ tài khoản. Hãy đổi mật khẩu và báo ngay cho HourGlass khi nghi ngờ bị truy cập trái phép.</li>
+                  <li>Bạn có thể yêu cầu <strong>xoá tài khoản</strong> bất kỳ lúc nào; dữ liệu được xử lý theo <a href="privacy.html#pp-security">Chính sách bảo mật</a>.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 4 -->
+            <section class="lp-section" id="tos-students">
+              <h2><span class="lp-num">4</span><span><span data-i18n="lp.terms.students_1">Quy định với Sinh viên / Ứng viên</span></span></h2>
+              <div data-i18n-html="lp.terms.students_2">
+                <ul>
+                  <li>Hồ sơ, CV, thông tin học vấn và kinh nghiệm phải <strong>trung thực</strong>; không mạo danh hoặc dùng giấy tờ của người khác.</li>
+                  <li>Chỉ ứng tuyển vào công việc bạn thực sự quan tâm và phù hợp với lịch học; cập nhật lịch rảnh để nhận gợi ý chính xác.</li>
+                  <li>Đúng hẹn phỏng vấn và ca làm đã nhận. Nếu không thể tham gia, hãy báo cho Nhà tuyển dụng <strong>ít nhất 24 giờ</strong> trước (trừ trường hợp bất khả kháng).</li>
+                  <li>Không nộp tiền, đặt cọc hay giao giấy tờ gốc cho bất kỳ ai dưới danh nghĩa tuyển dụng – xem <a href="#tos-no-fee">Mục 6</a>.</li>
+                  <li>Giữ thái độ tôn trọng, tuân thủ nội quy nơi làm việc và bảo mật thông tin kinh doanh mà bạn được tiếp cận.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 5 -->
+            <section class="lp-section" id="tos-employers">
+              <h2><span class="lp-num">5</span><span><span data-i18n="lp.terms.toc_5">Quy định với Nhà tuyển dụng</span></span></h2>
+              <div data-i18n-html="lp.terms.employers_1">
+                <h3>5.1. Xác minh tài khoản</h3>
+                <p>Nhà tuyển dụng cung cấp thông tin pháp nhân chính xác: tên doanh nghiệp/hộ kinh doanh, mã số thuế hoặc giấy phép kinh doanh, địa chỉ làm việc thực tế và người liên hệ. HourGlass đối chiếu các thông tin này; tin tuyển dụng chỉ hiển thị sau khi tài khoản được xác minh.</p>
+                <h3>5.2. Nghĩa vụ khi tuyển dụng sinh viên</h3>
+                <ul>
+                  <li>Trả lương <strong>đúng và đủ</strong> như đã công bố, không thấp hơn mức lương tối thiểu theo giờ của vùng; thanh toán đúng hạn đã thoả thuận.</li>
+                  <li>Bảo đảm an toàn, vệ sinh lao động và môi trường làm việc phù hợp với lứa tuổi sinh viên.</li>
+                  <li>Không phân biệt đối xử về giới tính, dân tộc, vùng miền, tôn giáo, khuyết tật hay ngoại hình không liên quan đến công việc.</li>
+                  <li>Không quấy rối, đe doạ, giữ giấy tờ tuỳ thân bản gốc hoặc ép buộc làm việc ngoài thoả thuận.</li>
+                  <li>Chỉ sử dụng CV, số điện thoại và thông tin của ứng viên cho đúng vị trí đang tuyển; không lưu giữ, chia sẻ hay liên hệ cho mục đích khác.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 6 -->
+            <section class="lp-section" id="tos-no-fee">
+              <h2><span class="lp-num">6</span><span><span data-i18n="lp.terms.no_fee_1">Cam kết việc làm minh bạch – không thu phí, không đặt cọc</span></span></h2>
+              <div class="lp-callout is-warn">
+                <svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-alert" /></svg>
+                <p data-i18n-html="lp.terms.no_fee_2"><strong>Sinh viên không bao giờ phải trả tiền để có việc làm trên HourGlass.</strong> Bất kỳ yêu cầu nộp tiền nào từ phía tuyển dụng đều là dấu hiệu lừa đảo và sẽ bị xử lý theo mức nghiêm trọng nhất.</p>
+              </div>
+              <div data-i18n-html="lp.terms.no_fee_3">
+                <p>Nhà tuyển dụng <strong>tuyệt đối không được</strong> yêu cầu ứng viên:</p>
+                <ul>
+                  <li>Nộp phí hồ sơ, phí giới thiệu, phí phỏng vấn hoặc phí "giữ chỗ".</li>
+                  <li>Đặt cọc, ký quỹ, mua đồng phục, dụng cụ, thẻ nhân viên hoặc khoá đào tạo bắt buộc.</li>
+                  <li>Nạp tiền, chuyển khoản trước, mua hàng để "làm nhiệm vụ", tuyển cộng tác viên online kiểu đa cấp.</li>
+                  <li>Giao bản gốc CCCD, bằng cấp, thẻ sinh viên hoặc thông tin tài khoản ngân hàng ngoài mục đích trả lương.</li>
+                </ul>
+                <p>Mỗi tin tuyển dụng phải ghi rõ mức lương (theo giờ/ca), thời gian, địa điểm và quyền lợi thực tế. Mọi chi phí phát sinh khi làm việc (đồng phục, gửi xe, ăn ca…) nếu có phải được ghi trong tin và do Nhà tuyển dụng chi trả hoặc thoả thuận minh bạch trước.</p>
+                <p><strong>Nếu bị yêu cầu nộp tiền:</strong> đừng thanh toán, hãy dùng nút <em>Báo cáo</em> trên tin tuyển dụng hoặc gửi email tới <a href="mailto:contact@hourglass.edu.vn">contact@hourglass.edu.vn</a>. HourGlass tạm ẩn tin trong vòng 24 giờ để xác minh.</p>
+              </div>
+            </section>
+
+            <!-- 7 -->
+            <section class="lp-section" id="tos-postings">
+              <h2><span class="lp-num">7</span><span><span data-i18n-html="lp.terms.postings_1">Đăng tin tuyển dụng &amp; kiểm duyệt</span></span></h2>
+              <div data-i18n-html="lp.terms.postings_2">
+                <ul>
+                  <li>Tin đăng phải mô tả đúng công việc thực tế: vị trí, nhiệm vụ, địa điểm, ca làm, mức lương, yêu cầu và quyền lợi.</li>
+                  <li>Không đăng: kinh doanh đa cấp trá hình, "việc nhẹ lương cao", việc liên quan cờ bạc, mại dâm, hàng cấm, dịch vụ đòi nợ hoặc trái pháp luật.</li>
+                  <li>Không dùng hình ảnh, logo của doanh nghiệp khác; không đăng trùng lặp hoặc spam nhiều tin cho cùng một vị trí.</li>
+                  <li>Mọi tin được kiểm duyệt trước khi hiển thị. HourGlass có quyền từ chối, yêu cầu chỉnh sửa, tạm ẩn hoặc gỡ tin vi phạm.</li>
+                  <li>Nhà tuyển dụng cập nhật hoặc đóng tin ngay khi đã tuyển đủ người.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 8 -->
+            <section class="lp-section" id="tos-hiring">
+              <h2><span class="lp-num">8</span><span><span data-i18n-html="lp.terms.toc_8">Ứng tuyển, phỏng vấn &amp; ca làm</span></span></h2>
+              <div data-i18n-html="lp.terms.hiring_1">
+                <ul>
+                  <li>Khi Sinh viên ứng tuyển, hồ sơ được gửi tới đúng Nhà tuyển dụng của tin đó. Nhà tuyển dụng phản hồi trạng thái (xem xét, mời phỏng vấn, nhận, từ chối) trên hệ thống.</li>
+                  <li>Lịch phỏng vấn và ca làm phải được <strong>thống nhất trước</strong>, phù hợp thời khoá biểu của sinh viên; không ép làm thêm giờ hay đổi ca đột xuất ngoài thoả thuận.</li>
+                  <li>Huỷ ca cần báo trước ít nhất 24 giờ cho cả hai phía. Huỷ nhiều lần không lý do có thể bị ghi nhận và ảnh hưởng tới điểm uy tín tài khoản.</li>
+                  <li>Hai bên nên lập thoả thuận/hợp đồng bằng văn bản cho công việc kéo dài, ghi rõ lương, ca làm và cách thanh toán.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 9 -->
+            <section class="lp-section" id="tos-reviews">
+              <h2><span class="lp-num">9</span><span><span data-i18n-html="lp.terms.toc_9">Đánh giá &amp; báo cáo</span></span></h2>
+              <div data-i18n-html="lp.terms.reviews_1">
+                <p>Sinh viên có thể đánh giá Nhà tuyển dụng sau khi tham gia phỏng vấn hoặc làm việc. Đánh giá phải trung thực, dựa trên trải nghiệm thực tế, không chứa lời lẽ xúc phạm hay thông tin cá nhân của người khác.</p>
+                <p>Mọi người dùng đều có thể báo cáo tin đăng, tài khoản hoặc đánh giá có dấu hiệu vi phạm. HourGlass tiếp nhận, phản hồi trong vòng <strong>48 giờ làm việc</strong> và giữ bí mật danh tính người báo cáo.</p>
+              </div>
+            </section>
+
+            <!-- 10 -->
+            <section class="lp-section" id="tos-violations">
+              <h2><span class="lp-num">10</span><span><span data-i18n="lp.terms.violations_1">Quyền xử lý vi phạm của HourGlass</span></span></h2>
+              <p data-i18n="lp.terms.violations_2">Tuỳ tính chất và mức độ, HourGlass có quyền áp dụng một hoặc nhiều biện pháp sau mà không cần báo trước:</p>
+              <div class="lp-table-wrap">
+                <table class="lp-table">
+                  <thead>
+                    <tr>
+                      <th><span data-i18n="lp.terms.violations_3">Mức</span></th>
+                      <th><span data-i18n="lp.terms.violations_4">Ví dụ vi phạm</span></th>
+                      <th><span data-i18n="lp.terms.violations_5">Biện pháp</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong><span data-i18n="lp.terms.violations_6">Nhắc nhở</span></strong></td>
+                      <td><span data-i18n="lp.terms.violations_7">Tin thiếu thông tin lương, ca; hồ sơ chưa đầy đủ.</span></td>
+                      <td><span data-i18n="lp.terms.violations_8">Yêu cầu chỉnh sửa, tạm ẩn tin tới khi cập nhật.</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong><span data-i18n="lp.terms.violations_9">Cảnh cáo</span></strong></td>
+                      <td><span data-i18n="lp.terms.violations_10">Huỷ ca nhiều lần, đánh giá sai sự thật, đăng tin trùng lặp.</span></td>
+                      <td><span data-i18n="lp.terms.violations_11">Cảnh cáo, gỡ nội dung, hạn chế tính năng.</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong><span data-i18n="lp.terms.violations_12">Tạm khoá</span></strong></td>
+                      <td><span data-i18n="lp.terms.violations_13">Thông tin pháp nhân sai, quấy rối, dùng CV sai mục đích.</span></td>
+                      <td><span data-i18n="lp.terms.violations_14">Khoá tài khoản 7–30 ngày, ẩn toàn bộ tin.</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong><span data-i18n="lp.terms.violations_15">Khoá vĩnh viễn</span></strong></td>
+                      <td><span data-i18n="lp.terms.violations_16">Thu phí/đặt cọc, lừa đảo, đa cấp, mua bán dữ liệu ứng viên.</span></td>
+                      <td><span data-i18n="lp.terms.violations_17">Khoá vĩnh viễn, chặn đăng ký lại, chuyển thông tin cho cơ quan chức năng.</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p data-i18n-html="lp.terms.violations_18">Người dùng có quyền <strong>khiếu nại</strong> quyết định xử lý trong vòng 7 ngày kể từ khi nhận thông báo, kèm bằng chứng liên quan. HourGlass xem xét lại và trả lời trong 5 ngày làm việc.</p>
+            </section>
+
+            <!-- 11 -->
+            <section class="lp-section" id="tos-liability">
+              <h2><span class="lp-num">11</span><span><span data-i18n="lp.terms.toc_11">Giới hạn trách nhiệm</span></span></h2>
+              <div data-i18n-html="lp.terms.liability_1">
+                <p>HourGlass nỗ lực xác minh Nhà tuyển dụng và kiểm duyệt tin đăng nhưng không thể bảo đảm tuyệt đối tính chính xác của mọi thông tin do người dùng cung cấp. Người dùng cần chủ động kiểm tra, đặc biệt trước khi ký thoả thuận hoặc bắt đầu làm việc.</p>
+                <p>HourGlass không chịu trách nhiệm đối với thoả thuận riêng ngoài nền tảng hoặc tranh chấp phát sinh trực tiếp giữa các bên, nhưng sẽ hỗ trợ cung cấp thông tin trong phạm vi pháp luật cho phép. Dịch vụ có thể tạm gián đoạn để bảo trì, nâng cấp; chúng tôi sẽ thông báo trước khi có thể.</p>
+              </div>
+            </section>
+
+            <!-- 12 -->
+            <section class="lp-section" id="tos-ip">
+              <h2><span class="lp-num">12</span><span><span data-i18n="lp.terms.toc_12">Sở hữu trí tuệ</span></span></h2>
+              <p data-i18n="lp.terms.ip_1">Giao diện, logo, mã nguồn và nội dung do HourGlass tạo ra thuộc quyền sở hữu của HourGlass. Người dùng giữ quyền đối với nội dung mình đăng (CV, tin tuyển dụng, đánh giá) và cấp cho HourGlass quyền hiển thị nội dung đó trên nền tảng nhằm phục vụ việc kết nối tuyển dụng. Nghiêm cấm sao chép, thu thập dữ liệu tự động (scraping) khi chưa được cho phép bằng văn bản.</p>
+            </section>
+
+            <!-- 13 -->
+            <section class="lp-section" id="tos-law">
+              <h2><span class="lp-num">13</span><span><span data-i18n-html="lp.terms.law_1">Luật áp dụng &amp; sửa đổi Điều khoản</span></span></h2>
+              <div data-i18n-html="lp.terms.law_2">
+                <p>Điều khoản được điều chỉnh theo pháp luật Việt Nam. Tranh chấp được ưu tiên giải quyết bằng thương lượng, hoà giải; nếu không thành, các bên có quyền đưa ra Toà án có thẩm quyền.</p>
+                <p>HourGlass có thể cập nhật Điều khoản để phù hợp với quy định pháp luật và tính năng mới. Thay đổi quan trọng được thông báo trên nền tảng hoặc qua email <strong>ít nhất 7 ngày</strong> trước khi có hiệu lực. Tiếp tục sử dụng dịch vụ sau thời điểm đó đồng nghĩa với việc bạn chấp nhận Điều khoản mới.</p>
+              </div>
+            </section>
+
+            <div class="lp-contact">
+              <div>
+                <h2><span data-i18n="lp.terms.contact_1">Bạn còn thắc mắc về Điều khoản?</span></h2>
+                <p><span data-i18n="lp.terms.contact_2">Email contact@hourglass.edu.vn · Hotline sinh viên (024) 8888 6666</span></p>
+              </div>
+              <a class="white-btn" href="mailto:contact@hourglass.edu.vn"><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-mail" /></svg>
+                <span data-i18n="lp.terms.contact_3">Liên hệ hỗ trợ</span></a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <button type="button" class="lp-top" id="lp-top" aria-label="Lên đầu trang"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-arrow" /></svg></button>
+
+  <div id="site-footer"></div>
+
+  <script src="js/locales/vi.js"></script>
+  <script src="js/locales/en.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/saved-jobs.js"></script>
+  <script src="js/responsive.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/validators.js"></script>
+  <script src="js/adapter.js"></script>
+  <script src="js/modal.js"></script>
+  <script src="js/notify.js"></script>
+  <script src="js/legal-page.js"></script>
+</body>
+
+</html>

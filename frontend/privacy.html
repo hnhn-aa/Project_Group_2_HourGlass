@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title data-i18n="lp.privacy.page_title">Chính sách bảo mật – HourGlass</title>
+  <meta name="description"
+    content="Chính sách bảo mật HourGlass: cách chúng tôi thu thập, sử dụng và bảo vệ CV, số điện thoại, lịch học cùng dữ liệu cá nhân của sinh viên và nhà tuyển dụng.">
+  <link rel="icon" href="assets/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/legal.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script src="js/config.js"></script>
+</head>
+
+<body>
+  <script src="js/icons.js"></script>
+
+  <div id="site-header"></div>
+
+  <main class="page-bg lp-page" data-legal-page="privacy">
+
+    <!-- ================= HERO ================= -->
+    <section class="lp-hero">
+      <div class="container">
+        <span class="lp-eyebrow"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-lock" /></svg>
+          <span data-i18n="lp.common_1">Văn bản pháp lý</span></span>
+        <h1>
+          <span data-i18n="lp.common_5">Chính sách bảo mật</span>
+        </h1>
+        <p class="lp-hero-desc">
+          <span data-i18n="lp.privacy.hero_1">Cách HourGlass thu thập, sử dụng và bảo vệ CV, số điện thoại, lịch học và mọi dữ liệu cá nhân bạn tin tưởng giao cho chúng tôi.</span>
+        </p>
+        <div class="lp-meta">
+          <span><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-calendar" /></svg>
+            <span data-i18n="lp.common_3">Cập nhật lần cuối: 01/11/2026</span></span>
+          <span><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-check" /></svg>
+            <span data-i18n="lp.common_4">Hiệu lực từ: 15/11/2026</span></span>
+          <span><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-shield" /></svg>
+            <span data-i18n="lp.privacy.hero_2">Theo Nghị định 13/2023/NĐ-CP</span></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="lp-body">
+      <div class="container">
+
+        <!-- ================= THANH CHUYỂN TRANG ================= -->
+        <nav class="lp-switchbar" aria-label="Văn bản pháp lý">
+          <div class="lp-switch">
+            <a href="terms.html"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-file" /></svg>
+              <span data-i18n="lp.common_2">Điều khoản sử dụng</span></a>
+            <a href="privacy.html" aria-current="page"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-lock" /></svg>
+              <span data-i18n="lp.common_5">Chính sách bảo mật</span></a>
+          </div>
+          <a class="secondary-btn lp-back" href="auth.html?mode=signup"><svg class="icon" width="16" height="16" aria-hidden="true" style="transform:rotate(180deg)"><use href="#i-arrow" /></svg>
+            <span data-i18n="lp.common_6">Quay lại trang Đăng ký</span></a>
+        </nav>
+
+        <div class="lp-layout">
+
+          <!-- ================= MỤC LỤC ================= -->
+          <aside class="lp-toc" id="lp-toc" aria-label="Mục lục">
+            <div class="lp-toc-head">
+              <p class="lp-toc-title"><svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-menu" /></svg>
+                <span data-i18n="lp.common_7">Mục lục</span></p>
+              <span class="lp-toc-current" id="lp-toc-current" aria-hidden="true"></span>
+              <button type="button" class="lp-toc-toggle" id="lp-toc-toggle" aria-expanded="false" aria-controls="lp-toc-list">
+                <span data-i18n="lp.ui.show">Xem</span>
+                <svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-chevron" /></svg></button>
+            </div>
+            <ol id="lp-toc-list">
+              <li><a href="#pp-scope"><span data-i18n-html="lp.privacy.toc_1">Phạm vi &amp; căn cứ</span></a></li>
+              <li><a href="#pp-data"><span data-i18n="lp.privacy.toc_2">Dữ liệu chúng tôi thu thập</span></a></li>
+              <li><a href="#pp-purpose"><span data-i18n="lp.privacy.toc_3">Mục đích sử dụng</span></a></li>
+              <li><a href="#pp-cv"><span data-i18n-html="lp.privacy.toc_4">Bảo mật CV &amp; hồ sơ</span></a></li>
+              <li><a href="#pp-phone"><span data-i18n-html="lp.privacy.toc_5">Số điện thoại &amp; liên hệ</span></a></li>
+              <li><a href="#pp-schedule"><span data-i18n-html="lp.privacy.toc_6">Lịch học &amp; lịch rảnh</span></a></li>
+              <li><a href="#pp-sharing"><span data-i18n="lp.privacy.toc_7">Chia sẻ với bên thứ ba</span></a></li>
+              <li><a href="#pp-security"><span data-i18n-html="lp.privacy.toc_8">Lưu trữ &amp; bảo vệ dữ liệu</span></a></li>
+              <li><a href="#pp-rights"><span data-i18n="lp.privacy.toc_9">Quyền của bạn</span></a></li>
+              <li><a href="#pp-cookies"><span data-i18n-html="lp.privacy.toc_10">Cookie &amp; bộ nhớ trình duyệt</span></a></li>
+              <li><a href="#pp-minors"><span data-i18n="lp.privacy.toc_11">Người dùng dưới 18 tuổi</span></a></li>
+              <li><a href="#pp-incident"><span data-i18n-html="lp.privacy.toc_12">Sự cố &amp; xử lý vi phạm</span></a></li>
+              <li><a href="#pp-changes"><span data-i18n="lp.privacy.toc_13">Thay đổi chính sách</span></a></li>
+            </ol>
+            <p class="lp-toc-foot">
+              <span data-i18n-html="lp.privacy.toc_14">Xem thêm: <a href="terms.html">Điều khoản sử dụng</a></span>
+            </p>
+          </aside>
+
+          <!-- ================= NỘI DUNG ================= -->
+          <article class="lp-doc">
+
+            <div class="lp-summary">
+              <div><svg class="icon" width="22" height="22" aria-hidden="true"><use href="#i-file" /></svg>
+                <strong><span data-i18n="lp.privacy.summary_1">CV chỉ gửi khi bạn ứng tuyển</span></strong>
+                <p data-i18n="lp.privacy.summary_2">Nhà tuyển dụng không thể duyệt hay tải CV của bạn khi bạn chưa nộp đơn.</p></div>
+              <div><svg class="icon" width="22" height="22" aria-hidden="true"><use href="#i-phone" /></svg>
+                <strong><span data-i18n="lp.privacy.summary_3">Số điện thoại được che</span></strong>
+                <p data-i18n="lp.privacy.summary_4">Chỉ hiển thị đầy đủ cho Nhà tuyển dụng của tin bạn đã ứng tuyển.</p></div>
+              <div><svg class="icon" width="22" height="22" aria-hidden="true"><use href="#i-shield" /></svg>
+                <strong><span data-i18n="lp.privacy.summary_5">Không bán dữ liệu</span></strong>
+                <p data-i18n="lp.privacy.summary_6">HourGlass không bán, cho thuê hay trao đổi dữ liệu cá nhân với bất kỳ ai.</p></div>
+            </div>
+
+            <!-- 1 -->
+            <section class="lp-section" id="pp-scope">
+              <h2><span class="lp-num">1</span><span><span data-i18n-html="lp.privacy.scope_1">Phạm vi &amp; căn cứ pháp lý</span></span></h2>
+              <div data-i18n-html="lp.privacy.scope_2">
+                <p>Chính sách này áp dụng cho mọi dữ liệu cá nhân mà HourGlass xử lý khi bạn truy cập website, tạo tài khoản Sinh viên hoặc Nhà tuyển dụng, ứng tuyển, đăng tin hay liên hệ hỗ trợ. HourGlass là bên kiểm soát và xử lý dữ liệu, tuân thủ <strong>Nghị định 13/2023/NĐ-CP</strong> về bảo vệ dữ liệu cá nhân và các quy định pháp luật Việt Nam liên quan.</p>
+                <p>Chúng tôi chỉ xử lý dữ liệu khi có <strong>sự đồng ý</strong> của bạn (thể hiện khi đăng ký và khi ứng tuyển), khi cần để thực hiện dịch vụ bạn yêu cầu, hoặc khi pháp luật bắt buộc.</p>
+              </div>
+            </section>
+
+            <!-- 2 -->
+            <section class="lp-section" id="pp-data">
+              <h2><span class="lp-num">2</span><span><span data-i18n="lp.privacy.toc_2">Dữ liệu chúng tôi thu thập</span></span></h2>
+              <div class="lp-table-wrap">
+                <table class="lp-table">
+                  <thead>
+                    <tr>
+                      <th><span data-i18n="lp.privacy.data_1">Nhóm</span></th>
+                      <th><span data-i18n="lp.privacy.data_2">Dữ liệu</span></th>
+                      <th><span data-i18n="lp.privacy.data_3">Nguồn</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong><span data-i18n="lp.privacy.data_4">Sinh viên</span></strong></td>
+                      <td><span data-i18n="lp.privacy.data_5">Họ tên, email, số điện thoại, trường, ảnh đại diện, CV, kỹ năng, kinh nghiệm, khu vực mong muốn, lịch rảnh, lịch sử ứng tuyển và ca làm.</span></td>
+                      <td><span data-i18n="lp.privacy.data_6">Bạn cung cấp</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong><span data-i18n="lp.privacy.data_7">Nhà tuyển dụng</span></strong></td>
+                      <td><span data-i18n="lp.privacy.data_8">Tên doanh nghiệp, mã số thuế/GPKD, địa chỉ, lĩnh vực, logo, họ tên – chức vụ – số điện thoại người liên hệ, tin tuyển dụng.</span></td>
+                      <td><span data-i18n="lp.privacy.data_6">Bạn cung cấp</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong><span data-i18n="lp.privacy.data_9">Tương tác</span></strong></td>
+                      <td><span data-i18n="lp.privacy.data_10">Việc làm đã lưu, đánh giá, báo cáo, tin nhắn hỗ trợ, thông báo đã đọc.</span></td>
+                      <td><span data-i18n="lp.privacy.data_11">Phát sinh khi sử dụng</span></td>
+                    </tr>
+                    <tr>
+                      <td><strong><span data-i18n="lp.privacy.data_12">Kỹ thuật</span></strong></td>
+                      <td><span data-i18n="lp.privacy.data_13">Địa chỉ IP, loại thiết bị, trình duyệt, nhật ký đăng nhập, ngôn ngữ hiển thị.</span></td>
+                      <td><span data-i18n="lp.privacy.data_14">Tự động</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p data-i18n-html="lp.privacy.data_15">Chúng tôi <strong>không</strong> yêu cầu và khuyến nghị bạn <strong>không</strong> đưa vào CV: số CCCD, ảnh giấy tờ tuỳ thân, số tài khoản ngân hàng, thông tin sức khoẻ, tôn giáo hay dữ liệu nhạy cảm khác.</p>
+            </section>
+
+            <!-- 3 -->
+            <section class="lp-section" id="pp-purpose">
+              <h2><span class="lp-num">3</span><span><span data-i18n="lp.privacy.toc_3">Mục đích sử dụng</span></span></h2>
+              <ul data-i18n-html="lp.privacy.purpose_1">
+                <li>Tạo, xác thực và quản lý tài khoản; xác minh Nhà tuyển dụng trước khi cho phép đăng tin.</li>
+                <li>Gợi ý việc làm phù hợp theo lịch rảnh, khu vực và kỹ năng; gửi hồ sơ khi bạn ứng tuyển.</li>
+                <li>Gửi thông báo về trạng thái ứng tuyển, lịch phỏng vấn, ca làm và thay đổi chính sách.</li>
+                <li>Phát hiện, ngăn chặn tin đăng lừa đảo, thu phí trái phép và truy cập bất thường.</li>
+                <li>Thống kê ở dạng <strong>ẩn danh, tổng hợp</strong> để cải thiện chất lượng dịch vụ.</li>
+              </ul>
+            </section>
+
+            <!-- 4 -->
+            <section class="lp-section" id="pp-cv">
+              <h2><span class="lp-num">4</span><span><span data-i18n-html="lp.privacy.cv_1">Bảo mật CV &amp; hồ sơ ứng tuyển</span></span></h2>
+              <div class="lp-callout is-ok">
+                <svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-shield" /></svg>
+                <p data-i18n-html="lp.privacy.cv_2"><strong>Bạn quyết định ai được xem CV.</strong> CV chỉ được gửi tới Nhà tuyển dụng của đúng tin mà bạn chủ động bấm "Ứng tuyển".</p>
+              </div>
+              <ul data-i18n-html="lp.privacy.cv_3">
+                <li>Nhà tuyển dụng chỉ được dùng CV để đánh giá ứng viên cho vị trí tương ứng; <strong>không được</strong> sao chép, phát tán, bán, chia sẻ cho bên thứ ba hoặc đưa vào cơ sở dữ liệu riêng.</li>
+                <li>Bạn có thể cập nhật, thay thế hoặc xoá CV bất kỳ lúc nào. CV đã nộp vẫn gắn với hồ sơ ứng tuyển cũ trong thời hạn lưu trữ tại <a href="#pp-security">Mục 8</a>, sau đó được xoá.</li>
+                <li>Bạn có thể <strong>rút đơn ứng tuyển</strong>; khi đó Nhà tuyển dụng không còn truy cập được CV qua hệ thống.</li>
+              </ul>
+            </section>
+
+            <!-- 5 -->
+            <section class="lp-section" id="pp-phone">
+              <h2><span class="lp-num">5</span><span><span data-i18n-html="lp.privacy.phone_1">Số điện thoại &amp; thông tin liên hệ</span></span></h2>
+              <ul data-i18n-html="lp.privacy.phone_2">
+                <li>Số điện thoại và email của Sinh viên được <strong>che một phần</strong> (ví dụ 091****678) với mọi người dùng khác, và chỉ hiển thị đầy đủ cho Nhà tuyển dụng của tin bạn đã ứng tuyển.</li>
+                <li>Nhà tuyển dụng chỉ được liên hệ trong khung giờ hợp lý (7:00–21:00) và cho mục đích tuyển dụng; nghiêm cấm gọi điện, nhắn tin quảng cáo, mời chào bán hàng hoặc đa cấp.</li>
+                <li>HourGlass không bao giờ gọi điện yêu cầu bạn cung cấp mật khẩu, mã OTP hay chuyển tiền.</li>
+              </ul>
+            </section>
+
+            <!-- 6 -->
+            <section class="lp-section" id="pp-schedule">
+              <h2><span class="lp-num">6</span><span><span data-i18n-html="lp.privacy.schedule_1">Lịch học &amp; lịch rảnh cá nhân</span></span></h2>
+              <div data-i18n-html="lp.privacy.schedule_2">
+                <p>Thời khoá biểu và lịch rảnh giúp HourGlass gợi ý ca làm không trùng giờ học. Chúng tôi xử lý dữ liệu này theo nguyên tắc <strong>tối thiểu</strong>:</p>
+                <ul>
+                  <li>Nhà tuyển dụng chỉ thấy <strong>các khung giờ bạn có thể làm</strong> (ví dụ "Tối thứ 2–4, cả ngày Chủ nhật"), không thấy tên môn học, phòng học hay chi tiết thời khoá biểu.</li>
+                  <li>Lịch rảnh chỉ hiển thị cho Nhà tuyển dụng của tin bạn đã ứng tuyển và chỉ dùng để sắp xếp phỏng vấn, ca làm.</li>
+                  <li>Bạn có thể tắt chia sẻ lịch rảnh hoặc xoá thời khoá biểu trong trang hồ sơ bất kỳ lúc nào.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 7 -->
+            <section class="lp-section" id="pp-sharing">
+              <h2><span class="lp-num">7</span><span><span data-i18n="lp.privacy.sharing_1">Chia sẻ dữ liệu với bên thứ ba</span></span></h2>
+              <div data-i18n-html="lp.privacy.sharing_2">
+                <p>HourGlass <strong>không bán, cho thuê hay trao đổi</strong> dữ liệu cá nhân. Dữ liệu chỉ được chia sẻ trong các trường hợp:</p>
+                <ul>
+                  <li>Với Nhà tuyển dụng, khi bạn ứng tuyển (theo Mục 4–6).</li>
+                  <li>Với nhà cung cấp hạ tầng (máy chủ, lưu trữ tệp, gửi email) đã ký cam kết bảo mật và chỉ xử lý theo chỉ dẫn của HourGlass.</li>
+                  <li>Với cơ quan nhà nước có thẩm quyền khi có yêu cầu hợp pháp, hoặc để bảo vệ người dùng trong vụ việc lừa đảo.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 8 -->
+            <section class="lp-section" id="pp-security">
+              <h2><span class="lp-num">8</span><span><span data-i18n-html="lp.privacy.toc_8">Lưu trữ &amp; bảo vệ dữ liệu</span></span></h2>
+              <div data-i18n-html="lp.privacy.security_1">
+                <h3>8.1. Biện pháp bảo vệ</h3>
+                <ul>
+                  <li>Kết nối được mã hoá HTTPS; mật khẩu được <strong>băm một chiều</strong>, nhân viên HourGlass không thể xem mật khẩu của bạn.</li>
+                  <li>Phân quyền truy cập theo vai trò (Sinh viên, Nhà tuyển dụng, Quản trị viên); mọi thao tác quản trị đều được ghi nhật ký.</li>
+                  <li>Tệp CV và ảnh được lưu riêng, chỉ truy cập được qua tài khoản có quyền; sao lưu định kỳ và giám sát truy cập bất thường.</li>
+                </ul>
+                <h3>8.2. Thời gian lưu trữ</h3>
+                <ul>
+                  <li>Dữ liệu tài khoản: trong suốt thời gian tài khoản hoạt động.</li>
+                  <li>Hồ sơ ứng tuyển và CV đã nộp: 12 tháng kể từ khi tin tuyển dụng đóng.</li>
+                  <li>Khi xoá tài khoản: dữ liệu cá nhân được xoá hoặc ẩn danh hoá trong <strong>30 ngày</strong>, trừ thông tin pháp luật yêu cầu lưu lâu hơn hoặc cần cho khiếu nại đang xử lý.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 9 -->
+            <section class="lp-section" id="pp-rights">
+              <h2><span class="lp-num">9</span><span><span data-i18n="lp.privacy.toc_9">Quyền của bạn</span></span></h2>
+              <div data-i18n-html="lp.privacy.rights_1">
+                <ul>
+                  <li>Được biết, truy cập, chỉnh sửa và tải về bản sao dữ liệu cá nhân của mình.</li>
+                  <li>Rút lại sự đồng ý, yêu cầu hạn chế xử lý, phản đối xử lý hoặc yêu cầu xoá dữ liệu.</li>
+                  <li>Từ chối nhận thông báo tiếp thị (thông báo về ứng tuyển và bảo mật vẫn được gửi).</li>
+                  <li>Khiếu nại tới HourGlass hoặc cơ quan có thẩm quyền khi cho rằng quyền lợi bị xâm phạm.</li>
+                </ul>
+                <p>Gửi yêu cầu tới <a href="mailto:contact@hourglass.edu.vn">contact@hourglass.edu.vn</a> với tiêu đề "Yêu cầu về dữ liệu cá nhân". Chúng tôi xác minh danh tính và phản hồi trong vòng <strong>72 giờ làm việc</strong>.</p>
+              </div>
+            </section>
+
+            <!-- 10 -->
+            <section class="lp-section" id="pp-cookies">
+              <h2><span class="lp-num">10</span><span><span data-i18n-html="lp.privacy.toc_10">Cookie &amp; bộ nhớ trình duyệt</span></span></h2>
+              <p data-i18n="lp.privacy.cookies_1">HourGlass dùng cookie và bộ nhớ trình duyệt (localStorage) để duy trì phiên đăng nhập, ghi nhớ ngôn ngữ hiển thị và danh sách việc làm đã lưu. Chúng tôi không dùng cookie quảng cáo của bên thứ ba. Bạn có thể xoá dữ liệu này trong cài đặt trình duyệt; khi đó bạn sẽ cần đăng nhập lại và một số tuỳ chọn sẽ trở về mặc định.</p>
+            </section>
+
+            <!-- 11 -->
+            <section class="lp-section" id="pp-minors">
+              <h2><span class="lp-num">11</span><span><span data-i18n="lp.privacy.toc_11">Người dùng dưới 18 tuổi</span></span></h2>
+              <p data-i18n="lp.privacy.minors_1">HourGlass chỉ dành cho người từ đủ 16 tuổi. Với người dùng từ 16 đến dưới 18 tuổi, chúng tôi khuyến khích có sự đồng hành của cha mẹ/người giám hộ, chỉ xử lý dữ liệu ở mức cần thiết và chỉ gợi ý công việc phù hợp lứa tuổi. Cha mẹ/người giám hộ có thể liên hệ để yêu cầu xem hoặc xoá dữ liệu của con.</p>
+            </section>
+
+            <!-- 12 -->
+            <section class="lp-section" id="pp-incident">
+              <h2><span class="lp-num">12</span><span><span data-i18n-html="lp.privacy.incident_1">Sự cố dữ liệu &amp; xử lý vi phạm</span></span></h2>
+              <div data-i18n-html="lp.privacy.incident_2">
+                <ul>
+                  <li>Khi phát hiện sự cố lộ lọt dữ liệu, HourGlass khoanh vùng, khắc phục và thông báo cho người dùng bị ảnh hưởng cùng cơ quan chức năng theo thời hạn pháp luật quy định.</li>
+                  <li>Nhà tuyển dụng dùng CV, số điện thoại hoặc lịch rảnh của ứng viên sai mục đích sẽ bị <strong>tạm khoá</strong>; trường hợp mua bán, phát tán dữ liệu sẽ bị <strong>khoá vĩnh viễn</strong> và chuyển hồ sơ cho cơ quan có thẩm quyền (xem <a href="terms.html#tos-violations">Điều khoản – Mục 10</a>).</li>
+                  <li>Nếu bạn phát hiện thông tin của mình bị lạm dụng, hãy báo ngay qua nút <em>Báo cáo</em> hoặc email hỗ trợ.</li>
+                </ul>
+              </div>
+            </section>
+
+            <!-- 13 -->
+            <section class="lp-section" id="pp-changes">
+              <h2><span class="lp-num">13</span><span><span data-i18n="lp.privacy.toc_13">Thay đổi chính sách</span></span></h2>
+              <p data-i18n-html="lp.privacy.changes_1">Chính sách có thể được cập nhật để phù hợp với quy định pháp luật và tính năng mới. Thay đổi quan trọng được thông báo trên nền tảng hoặc qua email <strong>ít nhất 7 ngày</strong> trước khi áp dụng; ngày cập nhật luôn được ghi ở đầu trang.</p>
+            </section>
+
+            <div class="lp-contact">
+              <div>
+                <h2><span data-i18n="lp.privacy.contact_1">Liên hệ về dữ liệu cá nhân</span></h2>
+                <p><span data-i18n="lp.privacy.contact_2">Email contact@hourglass.edu.vn · Phản hồi trong 72 giờ làm việc</span></p>
+              </div>
+              <a class="white-btn" href="mailto:contact@hourglass.edu.vn?subject=Y%C3%AAu%20c%E1%BA%A7u%20v%E1%BB%81%20d%E1%BB%AF%20li%E1%BB%87u%20c%C3%A1%20nh%C3%A2n"><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#i-mail" /></svg>
+                <span data-i18n="lp.privacy.contact_3">Gửi yêu cầu</span></a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <button type="button" class="lp-top" id="lp-top" aria-label="Lên đầu trang"><svg class="icon" width="20" height="20" aria-hidden="true"><use href="#i-arrow" /></svg></button>
+
+  <div id="site-footer"></div>
+
+  <script src="js/locales/vi.js"></script>
+  <script src="js/locales/en.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/saved-jobs.js"></script>
+  <script src="js/responsive.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/validators.js"></script>
+  <script src="js/adapter.js"></script>
+  <script src="js/modal.js"></script>
+  <script src="js/notify.js"></script>
+  <script src="js/legal-page.js"></script>
+</body>
+
+</html>
