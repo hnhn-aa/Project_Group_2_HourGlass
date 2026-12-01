@@ -1,7 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.paths import normalize_upload_url
 from app.models.application import ApplicationStatusNameEnum, CVFileTypeEnum
 
 
@@ -21,6 +22,12 @@ class CVOutSchema(BaseModel):
     student_id: int
     file_name: str
     file_url: str
+
+    @field_validator("file_url", mode="before")
+    @classmethod
+    def _normalize_file_url(cls, v):
+        # Dữ liệu cũ có thể lưu "uploads\cv.pdf" (Windows) -> "/uploads/cv.pdf"
+        return normalize_upload_url(v) or v
     file_type: CVFileTypeEnum
     is_default: bool
     uploaded_at: datetime
@@ -75,6 +82,11 @@ class ApplicationOutSchema(BaseModel):
     job_id: int
     cv_id: int | None = None
     cv_url: str | None = None
+
+    @field_validator("cv_url", mode="before")
+    @classmethod
+    def _normalize_cv_url(cls, v):
+        return normalize_upload_url(v) if v else v
     status_id: int
     status_name: str | None = None
     cover_letter: str | None = None

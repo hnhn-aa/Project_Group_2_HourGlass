@@ -125,9 +125,13 @@ if (!window.HGApi && typeof document !== 'undefined') {
     return { min: Math.min.apply(null, vals), max: Math.max.apply(null, vals) };
   };
 
-  /* ---- Toast: HG.toast('Đã lưu', 'success' | 'error' | 'info') ---- */
-  HG.toast = function (msg, type) {
+  /* ---- Toast: HG.toast('Đã lưu', 'success' | 'error' | 'info', { duration, onOk }) ----
+     Mỗi toast tự ẩn sau 2.5s (mặc định); nút OK đóng ngay và hủy bộ đếm.
+     Trả về { el, close } để nơi gọi có thể chủ động đóng toast. */
+  HG.TOAST_DURATION = 2500;
+  HG.toast = function (msg, type, opts) {
     type = type || 'success';
+    opts = opts || {};
     var box = document.getElementById('hg-toasts');
     if (!box) {
       box = document.createElement('div');
@@ -138,10 +142,24 @@ if (!window.HGApi && typeof document !== 'undefined') {
     var ico = { success: 'check', error: 'alert', info: 'sparkle' }[type] || 'check';
     var t = document.createElement('div');
     t.className = 'hg-toast ' + type;
-    t.innerHTML = HG.icon(ico, 18) + '<span>' + HG.esc(msg) + '</span>';
+    t.innerHTML = HG.icon(ico, 18) + '<span>' + HG.esc(msg) + '</span>' +
+      '<button type="button" class="hg-toast-ok">OK</button>';
     while (box.children.length >= 3) box.firstChild.remove();
     box.appendChild(t);
-    setTimeout(function () { t.classList.add('out'); setTimeout(function () { t.remove(); }, 250); }, 3200);
+    var timer = null, closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      t.classList.add('out');
+      setTimeout(function () { t.remove(); }, 250);
+    }
+    timer = setTimeout(close, opts.duration > 0 ? opts.duration : HG.TOAST_DURATION);
+    t.querySelector('.hg-toast-ok').addEventListener('click', function () {
+      close();
+      if (typeof opts.onOk === 'function') opts.onOk();
+    });
+    return { el: t, close: close };
   };
 
   /* ---- Toast "chuyển trang": hiện ở trang kế tiếp (đăng nhập/đăng xuất...) ---- */

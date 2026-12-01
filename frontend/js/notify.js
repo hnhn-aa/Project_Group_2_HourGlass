@@ -17,7 +17,7 @@
   var DAY = 864e5, FRESH_MS = 30 * DAY;   // sự kiện cũ hơn 30 ngày được coi là đã đọc ngay từ đầu
   var mounts = [], lastUnread = null;
   var esc = HG.esc;
-  function tr(k, fb, p) { return typeof window.t === 'function' ? window.t(k, p) : fb; }
+  function tr(k, fb, p) { var v = typeof window.t === 'function' ? window.t(k, p) : fb; return (v === k || v == null) && fb != null ? fb : v; }
 
   /* ---------- Thông báo từ dữ liệu thật ---------- */
   function ts(v) { var t = v ? Date.parse(String(v).replace(' ', 'T')) : NaN; return isNaN(t) ? 0 : t; }
@@ -28,11 +28,13 @@
     applications: function () { return typeof applications !== 'undefined' ? applications : []; },
     student_profiles: function () { return typeof student_profiles !== 'undefined' ? student_profiles : []; },
     employer_profiles: function () { return typeof employer_profiles !== 'undefined' ? employer_profiles : []; },
-    reports: function () { return typeof reports !== 'undefined' ? reports : []; }
+    reports: function () { return typeof reports !== 'undefined' ? reports : []; },
+    schedules: function () { return typeof schedules !== 'undefined' ? schedules : []; }
   };
   function list(name) { var arr = DATA[name] ? DATA[name]() : []; return Array.isArray(arr) ? arr : []; }
   function find(arr, id) { for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i]; return null; }
-  function fmtWhen(v) {
+  function fmtWhen(v, end) {
+    if (window.HG && typeof window.HG.fmtInterviewAt === 'function' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(String(v || ''))) return window.HG.fmtInterviewAt(v, end);
     var t = ts(String(v).replace('T', ' ')); if (!t) return '';
     var d = new Date(t), p = function (n) { return ('0' + n).slice(-2); };
     var isEn = typeof window.getCurrentLang === 'function' && window.getCurrentLang() === 'en';
@@ -41,6 +43,14 @@
   function company(job) {
     var eps = list('employer_profiles'), e = job && (find(eps, job.employer_id) || find(eps, job.recruiter_id));
     return e ? e.company_name : tr('common.suggest_employer', 'Nhà tuyển dụng');
+  }
+
+  /* Ca do NTD phân công (tiền tố [STATUS:...] trong note -> shift_status từ /api/bootstrap) */
+  function shiftStatus(s) { return HG.shiftStatusOf ? HG.shiftStatusOf(s) : (s.shift_status || 'accepted'); }
+  function isAssigned(s) { return !!(s.assigned_by_employer || /^\s*\[STATUS:/i.test(String(s.note || ''))); }
+  function shiftWhen(s) {
+    var a = String(s.start_datetime || '').replace('T', ' '), b = String(s.end_datetime || '').replace('T', ' ');
+    return (HG.fmtDate ? HG.fmtDate(a.slice(0, 10)) : a.slice(0, 10)) + ' (' + a.slice(11, 16) + '–' + b.slice(11, 16) + ')';
   }
 
   function derive() {
@@ -55,8 +65,9 @@
           case 2: text = tr('notif.stu_accepted_app', c + ' đã tiếp nhận hồ sơ ứng tuyển "' + j.title + '" của bạn.', { company: c, title: j.title }); break;
           case 3:
             text = a.interview_at
-              ? tr('notif.stu_interview_at', 'Bạn được mời phỏng vấn vị trí "' + j.title + '" tại ' + c + ' lúc ' + fmtWhen(a.interview_at) + '.', { title: j.title, company: c, when: fmtWhen(a.interview_at) })
+              ? tr('notif.stu_interview_at', 'Bạn được mời phỏng vấn vị trí "' + j.title + '" tại ' + c + ' lúc ' + fmtWhen(a.interview_at) + '.', { title: j.title, company: c, when: fmtWhen(a.interview_at, a.interview_end_at) })
               : tr('notif.stu_interview', 'Bạn được mời phỏng vấn vị trí "' + j.title + '" tại ' + c + '.', { title: j.title, company: c, when: '' });
+            if (a.interview_at && a.interview_location) text += ' ' + tr('notif.stu_interview_where', 'Địa điểm / link họp: ' + a.interview_location, { where: a.interview_location });
             break;
           case 4: text = tr('notif.stu_hired', 'Chúc mừng! Bạn đã trúng tuyển vị trí "' + j.title + '" tại ' + c + '.', { title: j.title, company: c }); break;
           case 5:
@@ -68,6 +79,13 @@
         }
         out.push({ id: 'd-app-' + a.id + '-' + a.status_id, text: text, ts: when, link: 'student.html?tab=4', kind: a.status_id === 4 ? 'ok' : 'app' });
       });
+      /* Ca NTD vừa phân công, đang chờ sinh viên xác nhận */
+      list('schedules').forEach(function (s) {
+        if (!s || s.student_id !== sid || !isAssigned(s) || shiftStatus(s) !== 'pending') return;
+        if (ts(s.end_datetime) && ts(s.end_datetime) < Date.now()) return;
+        var j = find(jobs, s.job_id) || { title: '' }, c = company(j), w = shiftWhen(s);
+        out.push({ id: 'd-shift-' + s.id + '-pending-' + ts(s.updated_at), text: tr('notif.stu_shift_assigned', c + ' đã phân công ca "' + s.title + '" (' + j.title + ') ngày ' + w + '. Vui lòng xác nhận nhận ca.', { company: c, title: s.title, job: j.title, when: w }), ts: ts(s.updated_at || s.created_at), link: 'student.html?tab=5', kind: 'shift' });
+      });
     } else if (role === 'employer') {
       var ep = list('employer_profiles').filter(function (e) { return e.user_id === me.id; })[0];
       if (!ep) return out;
@@ -77,6 +95,16 @@
         if (a.status_id !== 1 || ownIds.indexOf(a.job_id) === -1) return;
         var sp = find(sps, a.student_id) || {}, u = find(us, sp.user_id) || { full_name: tr('notif.a_candidate', 'Một ứng viên') }, j = find(jobs, a.job_id) || {};
         out.push({ id: 'd-newapp-' + a.id, text: tr('notif.emp_new_app', u.full_name + ' vừa nộp hồ sơ vào vị trí "' + j.title + '".', { name: u.full_name, title: j.title }), ts: ts(a.applied_at), link: 'employer.html?tab=4', kind: 'app' });
+      });
+      /* Sinh viên đã xác nhận / từ chối ca được phân công */
+      list('schedules').forEach(function (s) {
+        if (!s || ownIds.indexOf(s.job_id) === -1 || !isAssigned(s)) return;
+        var stt = shiftStatus(s); if (stt === 'pending') return;
+        var sp2 = find(sps, s.student_id) || {}, u2 = find(us, sp2.user_id) || { full_name: tr('notif.a_candidate', 'Một ứng viên') }, w = shiftWhen(s);
+        var text = stt === 'accepted'
+          ? tr('notif.emp_shift_accepted', u2.full_name + ' đã xác nhận nhận ca "' + s.title + '" ngày ' + w + '.', { name: u2.full_name, title: s.title, when: w })
+          : tr('notif.emp_shift_rejected', u2.full_name + ' đã từ chối ca "' + s.title + '" ngày ' + w + '. Lý do: ' + (s.decline_reason || ''), { name: u2.full_name, title: s.title, when: w, reason: s.decline_reason || '' });
+        out.push({ id: 'd-shift-' + s.id + '-' + stt + '-' + ts(s.updated_at), text: text, ts: ts(s.updated_at), link: 'employer.html?tab=6', kind: stt === 'accepted' ? 'ok' : 'shift' });
       });
       own.forEach(function (j) {
         if (j.status === 'approved') out.push({ id: 'd-job-' + j.id + '-approved', text: tr('notif.emp_job_approved', 'Tin "' + j.title + '" đã được duyệt và đang hiển thị với sinh viên.', { title: j.title }), ts: ts(j.approved_at || j.updated_at), link: 'employer.html?tab=2', kind: 'ok' });

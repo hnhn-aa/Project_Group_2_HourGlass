@@ -219,3 +219,24 @@ def get_user_reviews(
         .all()
     )
     return total, items
+
+
+def delete_review(db: Session, review_id: int) -> dict:
+    """Admin xóa đánh giá không hợp lệ (spam, xúc phạm, sai sự thật). Điểm uy tín tính trực tiếp
+    từ bảng reviews nên tự cập nhật ngay sau khi xóa."""
+    review = db.query(Review).filter(Review.id == review_id).first()
+    if not review:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Không tìm thấy đánh giá (reviews.id = {review_id})",
+        )
+    snapshot = {
+        "id": review.id,
+        "reviewer_id": review.reviewer_id,
+        "target_id": review.target_id,
+        "job_id": review.job_id,
+        "rating": review.rating,
+    }
+    db.delete(review)
+    db.commit()
+    return snapshot

@@ -4,11 +4,12 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.database import get_db
-from app.dependencies.middleware import ensure_self_or_admin, get_optional_user
+from app.dependencies.middleware import ensure_self_or_admin, get_admin_user, get_optional_user
 from app.models.review import Review
 from app.models.user import User
 from app.schemas.reviews import ReviewCreateSchema, ReviewOutSchema
 from app.services.review_services import (
+    delete_review,
     create_review as create_review_service,
     get_user_reputation_stats,
     get_user_reviews as get_user_reviews_service,
@@ -104,3 +105,17 @@ def get_user_reviews(
         "limit": limit,
         "reviews": [ReviewOutSchema.model_validate(r) for r in reviews],
     }
+
+
+@router.delete(
+    "/api/admin/reviews/{review_id}",
+    tags=["Admin"],
+    summary="Admin xóa đánh giá không hợp lệ (điểm uy tín tự tính lại)",
+)
+def admin_delete_review(
+    review_id: int,
+    db: DbSession,
+    _: User = Depends(get_admin_user),
+):
+    removed = delete_review(db, review_id)
+    return {"success": True, "message": "Đã xóa đánh giá", "review": removed}

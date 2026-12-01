@@ -1,12 +1,31 @@
 /* Dashboard sinh viên / nhà tuyển dụng / admin - đầy đủ tính năng cho mọi vai trò */
-(function () {
+(function hgDashboard(afterSync) {
   'use strict';
   var I = HG.icon, E = HG.esc, JOBS = jobs;
   var role = document.body.dataset.role, user = HG.user();
 
+  /* Đã đăng nhập (còn phiên + token) nhưng chưa có dữ liệu tài khoản trong bộ nhớ (bản cache /api/bootstrap
+     bị xóa, trình duyệt ẩn danh, hoặc localStorage đầy không ghi được cache) -> chờ đồng bộ lần đầu rồi
+     dựng lại trang. Trước đây F5 lúc này bị đá về trang đăng nhập dù token vẫn hợp lệ. */
+  var hasToken = !!(window.HGApi && window.HGApi.getToken && window.HGApi.getToken());
+  if (!user && !afterSync && hasToken && HG.read('hg_session', null) && typeof HG.ready === 'function') {
+    HG.ready().then(function () {
+      var cached = false;
+      try { cached = !!localStorage.getItem('hg_api_bootstrap_cache'); } catch (e) {}
+      var once = false;
+      try { once = sessionStorage.getItem('hg_dash_resync') === '1'; sessionStorage.setItem('hg_dash_resync', '1'); } catch (e) { once = true; }
+      /* Đã có dữ liệu -> tải lại 1 lần để MỌI module (lịch, avatar, đánh giá…) khởi tạo đầy đủ;
+         không lưu được cache (localStorage đầy/bị chặn) -> dựng dashboard ngay từ dữ liệu trong bộ nhớ */
+      if (HG.user() && cached && !once) { location.reload(); return; }
+      hgDashboard(true);
+    });
+    return;
+  }
+  try { sessionStorage.removeItem('hg_dash_resync'); } catch (e) {}
+
   /* Chưa đăng nhập hoặc sai vai trò -> chuyển về auth.html */
   if (!user || user.role !== role) {
-    location.replace('auth.html?role=' + role + '&next=' + location.pathname.split('/').pop() + '&notice=' + encodeURIComponent('Vui lòng đăng nhập để vào trang này.'));
+    location.replace('auth.html?role=' + role + '&next=' + location.pathname.split('/').pop() + '&notice=' + encodeURIComponent(typeof window.t === 'function' ? window.t('common.login_required') : 'Vui lòng đăng nhập để vào trang này.'));
     return;
   }
 
@@ -685,11 +704,18 @@
       if (secWeek) {
         var todayStr = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
         var ev = schedules.filter(function (s) { return s.student_id === sid && (s.start_datetime || '').slice(0, 10) >= todayStr; })
-          .sort(function (a, b) { return (a.start_datetime || '').localeCompare(b.start_datetime || ''); }).slice(0, 3);
+          .map(function (s) { return { start: String(s.start_datetime || '').replace(' ', 'T'), end: String(s.end_datetime || '').replace(' ', 'T'), title: s.title }; });
+        /* Lịch phỏng vấn sắp tới (đơn ở bước "Phỏng vấn") cũng hiện ở đây, kèm giờ & thứ */
+        HG.applications().forEach(function (a) {
+          if (a.student_id !== sid || a.status_id !== 3 || !a.interview_at || String(a.interview_at).slice(0, 10) < todayStr) return;
+          var jt = (jobOf(a) || {}).title || '';
+          ev.push({ start: String(a.interview_at).replace(' ', 'T'), end: String(a.interview_end_at || '').replace(' ', 'T'), title: tr('sched.iv_title', 'Phỏng vấn: ' + jt, { job: jt }), interview: true });
+        });
+        ev = ev.sort(function (a, b) { return a.start.localeCompare(b.start); }).slice(0, 3);
         secWeek.querySelectorAll('.event-card, .empty-note').forEach(function(el){ el.remove(); });
         after('student-week', ev.map(function (s, i) {
-          return '<div class="event-card' + (i % 2 ? ' pink' : '') + '"><i></i><span><small>' + s.start_datetime.slice(8, 10) + '/' + s.start_datetime.slice(5, 7) + ' · ' +
-            s.start_datetime.slice(11, 16) + ' – ' + s.end_datetime.slice(11, 16) + '</small><strong>' + E(s.title) + '</strong></span></div>';
+          return '<div class="event-card' + (s.interview ? ' pink' : (i % 2 ? ' pink' : '')) + '"><i></i><span><small>' + I('clock', 12) + ' ' + E(HG.fmtInterviewAt(s.start, s.end)) +
+            '</small><strong>' + E(s.title) + '</strong></span></div>';
         }).join('') || '<p class="empty-note">' + E(tr('stu.no_upcoming_sched', 'Chưa có lịch sắp tới.')) + '</p>');
       }
     }
@@ -877,6 +903,10 @@
       HG.write(SKILLS_CACHE, studentSkills);
       setSkillsPending(true);
       skillsVersion++;
+      /* Gửi thẳng lên DB (PUT /api/students/{id} { skills }) – trước đây hàm hẹn giờ không bao giờ được gọi
+         nên kỹ năng chỉ được lưu khi bấm "Lưu hồ sơ"; F5 trước đó thì DB vẫn là danh sách cũ */
+      setSkillsStatus('saving');
+      scheduleSkillsSync();
     }
     /* Tự động đồng bộ (gom các thao tác liên tiếp trong 0,7 giây thành 1 request) */
     function scheduleSkillsSync() {
@@ -951,6 +981,8 @@
       skillIn.focus();
     }
     renderSkills();
+    /* Còn thay đổi chưa gửi từ lần trước (mất mạng / đóng tab sớm) -> gửi lại ngay khi mở trang */
+    if (skillsPending()) scheduleSkillsSync();
 
     /* Gắn sự kiện bằng ủy quyền trên tab Hồ sơ: vẫn hoạt động khi danh sách được render lại */
     var profileView = (skillsWrap && skillsWrap.closest('.dash-view')) || document;
@@ -979,7 +1011,7 @@
     /* Dữ liệu mới từ Backend (/api/bootstrap): nạp kỹ năng đã lưu trong DB; còn thay đổi chưa gửi → gửi lên */
     document.addEventListener('hg:synced', function () {
       if (skillsSyncing) return;
-      if (skillsPending()) return;
+      if (skillsPending()) { scheduleSkillsSync(); return; }   // máy chủ hoạt động lại -> gửi phần còn treo
       var server = profileSkillsFromServer();
       if (server && server.join('\n') !== studentSkills.join('\n')) {
         studentSkills = server;
@@ -1217,7 +1249,7 @@
         if (file.size > 5 * 1024 * 1024) { showToast(tr('stu.cv_err_size', 'File CV vượt quá 5MB, hãy chọn file nhỏ hơn.'), 'error'); cvPicker.value = ''; return; }
         if (!file.size) { showToast(tr('stu.cv_err_empty', 'File CV bị rỗng, vui lòng chọn file khác.'), 'error'); cvPicker.value = ''; return; }
         if (studentCvs.length >= 5) { showToast(tr('stu.cv_err_limit', 'Bạn chỉ có thể lưu tối đa 5 CV. Hãy xóa bớt CV cũ.'), 'error'); cvPicker.value = ''; return; }
-        if (!window.HGApi) { showToast('Chưa nạp được module API.', 'error'); return; }
+        if (!window.HGApi) { showToast(tr('common.api_not_loaded', 'Chưa nạp được module API.'), 'error'); return; }
 
         var dzStrong = dropzone && dropzone.querySelector('strong'), dzText = dzStrong ? dzStrong.textContent : '';
         if (dropzone) dropzone.classList.add('is-loading');
@@ -1489,7 +1521,7 @@
         var j = jobOf(a), c = companyOf(j), stName = statusName(a.status_id), st = getAppLabelPair(stName);
         var canCancel = stName === 'submitted';          /* nhà tuyển dụng chưa xử lý */
         var extra = '';
-        if (stName === 'interview' && a.interview_at) extra = '<div class="app-note ok">' + I('calendar', 14) + ' ' + E(tr('stu.interview_at', 'Lịch phỏng vấn: ' + String(a.interview_at).replace('T', ' '), { time: String(a.interview_at).replace('T', ' ') })) + '</div>';
+        if (stName === 'interview' && a.interview_at) extra = '<div class="app-note ok">' + I('calendar', 14) + ' ' + E(tr('stu.interview_label', 'Lịch phỏng vấn:')) + ' ' + HG.interviewHtml(a) + '</div>';
         if (stName === 'rejected' && a.status_reason) extra = '<div class="app-note bad">' + I('alert', 14) + ' ' + E(tr('stu.reason_prefix', 'Lý do: ' + a.status_reason, { reason: a.status_reason })) + '</div>';
 
         return '<div class="app-card-detailed">' +
@@ -1594,8 +1626,16 @@
       var q = globalSearchQuery;
       var dow = (now.getDay() + 6) % 7, mon = new Date(now);
       mon.setDate(now.getDate() - dow);
-      var days = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
-      var studentScheds = schedules.filter(function (s) { return s.student_id === sid; });
+      var days = [tr('day.mon', 'T2'), tr('day.tue', 'T3'), tr('day.wed', 'T4'), tr('day.thu', 'T5'), tr('day.fri', 'T6'), tr('day.sat', 'T7'), tr('day.sun', 'CN')];
+      /* Hai nguồn TÁCH BIỆT: ca làm việc (bảng schedules) và lịch phỏng vấn (đơn status_id = 3 + interview_at) */
+      var studentScheds = schedules.filter(function (s) { return s.student_id === sid && (HG.shiftStatusOf ? HG.shiftStatusOf(s) : 'accepted') !== 'rejected'; })
+        .map(function (s) {
+          var st = String(s.start_datetime || '').replace('T', ' ');
+          return { kind: 'shift', date: st.slice(0, 10), from: st.slice(11, 16), to: String(s.end_datetime || '').replace('T', ' ').slice(11, 16), title: s.title, note: HG.cleanNoteOf ? HG.cleanNoteOf(s) : (s.note || ''), pending: HG.shiftStatusOf && HG.shiftStatusOf(s) === 'pending' };
+        })
+        .concat((HG.interviewsOf ? HG.interviewsOf(sid) : []).map(function (iv) {
+          return { kind: 'interview', date: iv.date, from: iv.from, to: iv.to, title: iv.job_title, note: iv.location, location: iv.location };
+        }));
       var totalMatched = 0;
 
       calWeekEl.innerHTML = days.map(function(dName, i) {
@@ -1603,16 +1643,23 @@
         var dStr = dObj.getFullYear() + '-' + pad(dObj.getMonth() + 1) + '-' + pad(dObj.getDate());
         var isToday = (i === dow);
         var dayEvents = studentScheds.filter(function(s) {
-          var matchDay = (s.start_datetime || '').slice(0, 10) === dStr;
-          if (!matchDay) return false;
+          if (s.date !== dStr) return false;
           if (!q) return true;
           return matchText(s.title, q) || matchText(s.note || '', q);
-        });
+        }).sort(function (a, b) { return a.from.localeCompare(b.from); });
         totalMatched += dayEvents.length;
 
         var evHtml = dayEvents.map(function(s) {
-          return '<div class="cal-shift-badge' + (s.job_id ? '' : ' interview') + '">' +
-            '<strong>' + s.start_datetime.slice(11, 16) + '</strong> ' + E(s.title) +
+          if (s.kind === 'interview') {
+            /* Lịch phỏng vấn: không sửa/xóa qua /api/schedules – bấm để xem đơn ứng tuyển */
+            return '<a class="cal-shift-badge interview" href="student.html?tab=4" data-goto-tab="4">' +
+              '<span class="kind-tag interview">' + E(tr('sched.kind_interview', '[Phỏng vấn]')) + '</span>' +
+              '<strong>' + E(s.from) + (s.to ? '–' + E(s.to) : '') + '</strong> ' + E(s.title) +
+              (s.location ? '<small>' + I('pin', 11) + ' ' + E(s.location) + '</small>' : '') + '</a>';
+          }
+          return '<div class="cal-shift-badge shift' + (s.pending ? ' pending' : '') + '">' +
+            '<span class="kind-tag shift">' + E(tr('sched.kind_shift', '[Ca làm việc]')) + '</span>' +
+            '<strong>' + E(s.from) + '</strong> ' + E(s.title) +
             '</div>';
         }).join('');
 
@@ -1621,7 +1668,7 @@
             '<strong>' + dName + '</strong>' +
             '<b>' + dObj.getDate() + '/' + (dObj.getMonth() + 1) + '</b>' +
           '</div>' +
-          (evHtml || '<div style="color: #b0b8c9; font-size: 11px; text-align: center; margin-top: 18px;">Trống ca</div>') +
+          (evHtml || '<div style="color: #b0b8c9; font-size: 11px; text-align: center; margin-top: 18px;">' + E(tr('stu.week_empty', 'Trống ca')) + '</div>') +
         '</div>';
       }).join('');
 
@@ -1638,7 +1685,7 @@
         note.style.padding = '12px 16px';
         note.style.marginBottom = '16px';
         note.style.fontSize = 'var(--fs-body-sm)';
-        note.innerHTML = I('search', 16) + ' <span>Không tìm thấy ca làm việc hoặc lịch hẹn nào phù hợp với từ khóa "<strong>' + E(q) + '</strong>".</span>';
+        note.innerHTML = I('search', 16) + ' <span>' + E(tr('stu.week_no_match', 'Không tìm thấy ca làm việc hoặc lịch hẹn nào phù hợp với từ khóa')) + ' "<strong>' + E(q) + '</strong>".</span>';
         calWeekEl.parentNode.insertBefore(note, calWeekEl);
       }
     }
@@ -1696,7 +1743,7 @@
             newAvail[key].push(cb ? cb.checked : false);
           }
         });
-        if (!HG.saveAvailability) { HG.write('hg_avail_' + sid, newAvail); showToast('Đã lưu thời gian rảnh thành công!'); return; }
+        if (!HG.saveAvailability) { HG.write('hg_avail_' + sid, newAvail); showToast(tr('stu.toast_avail_saved', 'Đã lưu thời gian rảnh thành công!')); return; }
         saveAvailBtn.disabled = true;
         HG.saveAvailability(sid, newAvail).then(function (res) {
           saveAvailBtn.disabled = false;
@@ -1729,6 +1776,7 @@
       renderCvList();
       renderSavedJobs();
       renderFullApps();
+      renderCalendarWeek();
       if (!availDirty) renderAvailTable();
     });
 
@@ -1741,7 +1789,7 @@
         [].forEach.call(ins, function (i) { i.classList.remove('invalid'); });
         HG.changePassword(ins[0].value, ins[1].value, ins[2].value).then(function (r) {
           if (r.error) { ins[r.field].classList.add('invalid'); ins[r.field].focus(); showToast(r.error, 'error'); return; }
-          showToast('Đã đổi mật khẩu thành công! Lần đăng nhập sau hãy dùng mật khẩu mới.');
+          showToast(tr('common.toast_pw_changed', 'Đã đổi mật khẩu thành công! Lần đăng nhập sau hãy dùng mật khẩu mới.'));
           pwForm.reset();
         });
       });
@@ -1755,7 +1803,7 @@
       prefForm.addEventListener('submit', function(e) {
         e.preventDefault();
         HG.write(prefKey, [].map.call(prefBoxes, function (b) { return b.checked; }));
-        showToast('Đã lưu tùy chọn thông báo & bảo mật!');
+        showToast(tr('stu.toast_prefs_saved', 'Đã lưu tùy chọn thông báo & bảo mật!'));
       });
     }
   }
@@ -1934,13 +1982,13 @@
             if (hStrong) hStrong.textContent = emp.company_name;
             if (HG.notify) HG.notify(user.id, 'Hồ sơ doanh nghiệp "' + emp.company_name + '" đã được cập nhật.', { link: 'employer.html?tab=1', kind: 'info' });
             if (emailChanged) {
-              HG.flash('Đã đổi email đăng nhập thành ' + newEmail + '. Vui lòng đăng nhập lại.', 'info');
+              HG.flash(tr('emp.flash_email_changed', 'Đã đổi email đăng nhập thành ' + newEmail + '. Vui lòng đăng nhập lại.', { email: newEmail }), 'info');
               if (window.HGApi) window.HGApi.clearTokens();
               try { localStorage.removeItem('hg_session'); } catch (x) {}
               HG.goAuth({ mode: 'signin', role: 'employer', next: 'employer.html?tab=1' });
               return;
             }
-            showToast('Cập nhật hồ sơ doanh nghiệp thành công!');
+            showToast(tr('emp.toast_profile_saved', 'Cập nhật hồ sơ doanh nghiệp thành công!'));
           });
         });
       });
@@ -2016,7 +2064,7 @@
         if (j.status === 'draft' || j.status === 'rejected') acts += '<button type="button" class="cv-action-btn" style="color:#2ba788;" data-submit-job="' + j.id + '" title="Submit">' + I('arrow', 14) + '</button>';
         acts += '<button type="button" class="cv-action-btn danger" data-del-own-job="' + j.id + '" title="Delete">' + I('trash', 14) + '</button>';
         var catTxt = cat ? (HG.trVal ? HG.trVal('cat', cat.name) : cat.name) : (j.job_type ? (HG.trVal ? HG.trVal('type', HG.typeLabel(j.job_type)) : HG.typeLabel(j.job_type)) : '—');
-        return '<div class="table-row">' +
+        return '<div class="table-row" data-job-id="' + j.id + '">' +
           '<span><b>' + E(j.title || '(Untitled)') + '</b><small>' + E(tr('emp.created_on', 'Tạo ngày: ' + HG.fmtDate(j.created_at), { date: HG.fmtDate(j.created_at) })) + '</small>' + dl + note + '</span>' +
           '<span>' + E(catTxt) + '</span>' +
           '<span>' + E(j.salary_min || j.salary_max || j.salary_text ? HG.jobSalary(j) : '—') + '</span>' +
@@ -2050,12 +2098,12 @@
         if (sb) {
           var sj = JOBS.filter(function (x) { return x.id === Number(sb.dataset.submitJob); })[0]; if (!sj) return;
           var miss = !sj.category_id || !sj.job_type || !sj.description || !sj.requirements || !sj.end_date || !(sj.location_text);
-          if (miss) { showToast('Tin chưa đủ thông tin. Hãy bấm sửa và hoàn thiện trước khi gửi duyệt.', 'error'); return; }
+          if (miss) { showToast(tr('emp.toast_job_incomplete', 'Tin chưa đủ thông tin. Hãy bấm sửa và hoàn thiện trước khi gửi duyệt.'), 'error'); return; }
           HG.busy(sb, function () {
             HG.submitJobForReview(sj.id).then(function (r) {
               if (!r || r.error || r.ok === false) { showToast((r && r.error) || 'Không gửi được tin đi kiểm duyệt.', 'error'); return; }
               notifyAdmins('Tin "' + sj.title + '" của ' + emp.company_name + ' đang chờ kiểm duyệt.');
-              renderEmployerOverview(); renderFullJobsList(); showToast('Đã gửi tin đi kiểm duyệt.');
+              renderEmployerOverview(); renderFullJobsList(); showToast(tr('emp.toast_job_submitted', 'Đã gửi tin đi kiểm duyệt.'));
             });
           }, 700);
           return;
@@ -2073,9 +2121,9 @@
           }).then(function (ok) {
             if (!ok) return;
             HG.busy(delBtn, function () {
-              if (!HG.deleteJob(jid)) { showToast('Không xóa được tin, vui lòng thử lại.', 'error'); return; }
+              if (!HG.deleteJob(jid)) { showToast(tr('emp.toast_job_delete_err', 'Không xóa được tin, vui lòng thử lại.'), 'error'); return; }
               renderEmployerOverview(); renderFullJobsList();
-              showToast('Đã xóa tin tuyển dụng thành công.');
+              showToast(tr('emp.toast_job_deleted', 'Đã xóa tin tuyển dụng thành công.'));
             }, 600);
           });
         }
@@ -2184,11 +2232,11 @@
       function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
       function handleFile(file) {
         if (!file) return;
-        if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) { imgError('Chỉ chấp nhận ảnh PNG, JPG, WEBP hoặc GIF.'); HG.toast('Tệp không phải là ảnh hợp lệ.', 'error'); imgInput.value = ''; return; }
-        if (file.size > MAX_IMG) { imgError('Ảnh quá lớn (' + fmtSize(file.size) + '). Tối đa 5MB.'); HG.toast('Ảnh vượt quá 5MB, vui lòng chọn ảnh khác.', 'error'); imgInput.value = ''; return; }
+        if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) { imgError(tr('emp.img_err_type', 'Chỉ chấp nhận ảnh PNG, JPG, WEBP hoặc GIF.')); HG.toast(tr('emp.img_err_invalid', 'Tệp không phải là ảnh hợp lệ.'), 'error'); imgInput.value = ''; return; }
+        if (file.size > MAX_IMG) { imgError(tr('emp.img_err_size', 'Ảnh quá lớn (' + fmtSize(file.size) + '). Tối đa 5MB.', { size: fmtSize(file.size) })); HG.toast(tr('emp.img_err_size_toast', 'Ảnh vượt quá 5MB, vui lòng chọn ảnh khác.'), 'error'); imgInput.value = ''; return; }
         imgFile = file;  /* lưu File object để upload lên API sau */
         var reader = new FileReader();
-        reader.onerror = function () { imgError('Không đọc được tệp ảnh, hãy thử lại.'); };
+        reader.onerror = function () { imgError(tr('emp.img_err_read', 'Không đọc được tệp ảnh, hãy thử lại.')); };
         reader.onload = function () {
           var im = new Image();
           im.onload = function () {
@@ -2198,15 +2246,15 @@
             imgData = c.toDataURL('image/jpeg', 0.8);
             G('img-thumb').src = imgData; G('img-fname').textContent = file.name; G('img-fsize').textContent = fmtSize(file.size);
             chosenRow.hidden = false; chosenRow.style.display = 'flex'; imgError(''); renderPreview();
-            HG.toast('Đã thêm ảnh banner.', 'success');
+            HG.toast(tr('emp.img_added', 'Đã thêm ảnh banner.'), 'success');
           };
-          im.onerror = function () { imgError('Tệp ảnh bị lỗi hoặc không đọc được.'); };
+          im.onerror = function () { imgError(tr('emp.img_err_corrupt', 'Tệp ảnh bị lỗi hoặc không đọc được.')); };
           im.src = reader.result;
         };
         reader.readAsDataURL(file);
       }
       imgInput.addEventListener('change', function () { handleFile(imgInput.files[0]); });
-      G('img-remove-btn').addEventListener('click', function () { clearImage(); HG.toast('Đã xóa ảnh banner.', 'info'); });
+      G('img-remove-btn').addEventListener('click', function () { clearImage(); HG.toast(tr('emp.img_removed', 'Đã xóa ảnh banner.'), 'info'); });
       ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('dragover'); }); });
       ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('dragover'); }); });
       drop.addEventListener('drop', function (e) { handleFile(e.dataTransfer && e.dataTransfer.files[0]); });
@@ -2255,8 +2303,8 @@
         var tabBtn = document.querySelector('[data-tab="3"]');
         openingEdit = true;
         try { if (tabBtn) tabBtn.click(); } finally { openingEdit = false; }
-        if (j.status === 'expired') showToast('Hãy chọn hạn ứng tuyển mới để gia hạn tin này.', 'info');
-        else if (j.status === 'rejected' && j.rejected_reason) showToast('Tin từng bị từ chối: ' + j.rejected_reason, 'info');
+        if (j.status === 'expired') showToast(tr('emp.toast_pick_new_deadline', 'Hãy chọn hạn ứng tuyển mới để gia hạn tin này.'), 'info');
+        else if (j.status === 'rejected' && j.rejected_reason) showToast(tr('emp.toast_prev_rejected', 'Tin từng bị từ chối: ' + j.rejected_reason, { reason: j.rejected_reason }), 'info');
       };
 
       /* ---- collect: đọc form → object (image_url chứa URL đã upload hoặc URL cũ) ---- */
@@ -2276,7 +2324,41 @@
       function persist(fields) {
         return HG.saveJob(fields, editId);
       }
-      function afterSave(status, title) {
+      /* Popup giữa màn hình sau khi đăng tin MỚI thành công (dùng khung HG.modal / .modal-confirm có sẵn).
+         "Đã hiểu" -> chuyển sang "Quản lý tin tuyển dụng", lọc "Chờ kiểm duyệt", cuộn tới & làm nổi tin vừa đăng. */
+      function showPostedPopup(jobId) {
+        var goToMyJob = function () {
+          var t2 = document.querySelector('.dash-sidebar [data-tab="2"]') || document.querySelector('[data-tab="2"]');
+          if (t2) t2.click();
+          var pendingPill = document.querySelector('#emp-job-filter-tabs [data-job-filter="pending"]');
+          if (pendingPill) pendingPill.click(); else renderFullJobsList();
+          var row = jobId && fullJobsListEl ? fullJobsListEl.querySelector('[data-job-id="' + jobId + '"]') : null;
+          if (!row) return;
+          if (row.scrollIntoView) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          row.style.transition = 'background-color .6s ease';
+          row.style.backgroundColor = '#fff6e5';
+          setTimeout(function () { row.style.backgroundColor = ''; }, 2600);
+        };
+        if (!HG.modal || !HG.modal.open) { showToast(tr('emp.post_popup_msg', 'Tin tuyển dụng của bạn đã được gửi thành công và đang chờ Admin kiểm duyệt.'), 'success'); goToMyJob(); return; }
+        HG.modal.open({
+          className: 'modal-confirm modal-posted',
+          dismissible: true,
+          labelledBy: 'posted-title',
+          html:
+            '<div class="confirm-icon success">' + I('check', 30) + '</div>' +
+            '<h2 id="posted-title" data-i18n="emp.post_popup_title">' + E(tr('emp.post_popup_title', 'Đăng tin tuyển dụng thành công!')) + '</h2>' +
+            '<p data-i18n="emp.post_popup_msg">' + E(tr('emp.post_popup_msg', 'Tin tuyển dụng của bạn đã được gửi thành công và đang chờ Admin kiểm duyệt. Tin sẽ tự động hiển thị tới sinh viên ngay sau khi được phê duyệt.')) + '</p>' +
+            '<p style="margin-top:14px;"><i class="status pending">' + I('clock', 13) + ' <span data-i18n="emp.post_popup_status">' + E(tr('emp.post_popup_status', 'Trạng thái: Chờ duyệt')) + '</span></i></p>' +
+            '<div class="modal-actions single"><button type="button" class="primary-btn" data-posted-ok data-autofocus data-i18n="emp.post_popup_ok">' + E(tr('emp.post_popup_ok', 'Đã hiểu')) + '</button></div>',
+          onMount: function (api) {
+            api.box.querySelector('[data-posted-ok]').addEventListener('click', function () { api.close(true); });
+          },
+          /* Đóng bằng "Đã hiểu", nút X, Esc hay bấm nền đều đưa tới danh sách tin đã đăng */
+          onClose: function () { setTimeout(goToMyJob, 0); }
+        });
+      }
+
+      function afterSave(status, title, jobId) {
         renderEmployerOverview(); renderFullJobsList();
         var wasEdit = !!editId; editId = null; setEditMode(null);
         if (status === 'draft') {
@@ -2285,10 +2367,30 @@
           var t2 = document.querySelector('[data-tab="2"]'); if (t2) t2.click();
           return;
         }
+        /* Đăng tin MỚI: form về trạng thái trống (sẵn sàng đăng tin tiếp) + popup thông báo chờ Admin duyệt */
+        if (!wasEdit) {
+          resetToNewJob();
+          notifyAdmins('Tin "' + title + '" của ' + emp.company_name + ' đang chờ kiểm duyệt.');
+          showPostedPopup(jobId);
+          return;
+        }
+        /* Xóa dữ liệu đã nhập để lần "Đăng thêm tin khác" bắt đầu từ form trống */
+        form.reset(); touched = {}; clearImage();
+        Object.keys(RULES).forEach(function (id) { setErr(id, ''); });
+        G('pf-address').value = emp.company_address || ''; renderPreview();
         form.hidden = true;
         var layout = document.querySelector('.post-form-layout'); if (layout) layout.classList.add('done');
-        var succ = $('post-success'); if (succ) { succ.hidden = false; succ.querySelector('h2').textContent = wasEdit ? tr('emp.post_updated_title', 'Đã cập nhật tin!') : tr('emp.post_succ_title', 'Đăng tin thành công!'); }
-        showToast(wasEdit ? tr('emp.toast_post_updated', 'Đã lưu thay đổi. Tin được gửi kiểm duyệt lại.') : tr('emp.toast_post_created', 'Đăng tin thành công! Tin đang chờ kiểm duyệt.'));
+        var succMsg = wasEdit
+          ? tr('emp.toast_post_updated', 'Đã lưu thay đổi. Tin tuyển dụng của bạn đang chờ Admin kiểm duyệt lại.')
+          : tr('emp.toast_post_created', 'Đăng tin thành công! Tin tuyển dụng của bạn đang chờ Admin kiểm duyệt.');
+        var succ = $('post-success');
+        if (succ) {
+          succ.hidden = false;
+          succ.querySelector('h2').textContent = wasEdit ? tr('emp.post_updated_title', 'Đã cập nhật tin!') : tr('emp.post_succ_title', 'Đăng tin thành công!');
+          var succP = succ.querySelector('p'); if (succP) succP.textContent = wasEdit ? succMsg : tr('emp.post_succ_desc', 'Tin tuyển dụng của bạn đang chờ Admin kiểm duyệt.');
+          if (succ.scrollIntoView) succ.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        showToast(succMsg, 'success');
         notifyAdmins('Tin "' + title + '" của ' + emp.company_name + ' đang chờ kiểm duyệt.');
       }
 
@@ -2332,15 +2434,13 @@
         submitBtn.disabled = true;
         withUploadedImage(submitBtn, function (imageUrl) {
           submitBtn.disabled = false;
-          HG.busy(submitBtn, function () {
-            var f = collect('pending', imageUrl);
-            submitBtn.disabled = true;
-            persist(f).then(function (r) {
-              submitBtn.disabled = false;
-              if (!r || r.error || r.ok === false) { showToast((r && r.error) || 'Không lưu được tin tuyển dụng.', 'error'); return; }
-              afterSave('pending', f.title);
-            });
-          }, 800);
+          var f = collect('pending', imageUrl);
+          /* Khóa nút đến khi API trả lời (HG.busy cũ mở khóa sau 0,8 giây -> bấm lần 2 tạo tin trùng) */
+          HG.busyAsync(submitBtn, function () { return persist(f); }).then(function (r) {
+            if (r && r.busy) return;
+            if (!r || r.error || r.ok === false) { showToast((r && r.error) || tr('emp.toast_post_failed', 'Không lưu được tin tuyển dụng.'), 'error'); return; }
+            afterSave('pending', f.title, r.job && r.job.id);
+          });
         });
       });
 
@@ -2348,11 +2448,11 @@
       draftBtn.addEventListener('click', function () {
         touched['pf-title'] = true;
         var t = G('pf-title').value.trim();
-        if (t.length < 8) { setErr('pf-title', t ? 'Tên công việc cần ít nhất 8 ký tự để lưu nháp.' : 'Hãy nhập tên công việc để lưu nháp.'); G('pf-title').focus(); showToast('Cần có tên công việc (≥ 8 ký tự) để lưu nháp.', 'error'); return; }
+        if (t.length < 8) { setErr('pf-title', t ? tr('emp.draft_title_short', 'Tên công việc cần ít nhất 8 ký tự để lưu nháp.') : tr('emp.draft_title_required', 'Hãy nhập tên công việc để lưu nháp.')); G('pf-title').focus(); showToast(tr('emp.toast_draft_title', 'Cần có tên công việc (≥ 8 ký tự) để lưu nháp.'), 'error'); return; }
         var badField = null;
         ['pf-salary', 'pf-slots'].forEach(function (id) { if (G(id).value.trim() && !validateField(id) && !badField) badField = id; });
         if (G('pf-deadline').value && !validateField('pf-deadline') && !badField) badField = 'pf-deadline';
-        if (badField) { G(badField).focus(); showToast('Một số ô đã nhập chưa hợp lệ, hãy sửa trước khi lưu nháp.', 'error'); return; }
+        if (badField) { G(badField).focus(); showToast(tr('emp.toast_draft_invalid', 'Một số ô đã nhập chưa hợp lệ, hãy sửa trước khi lưu nháp.'), 'error'); return; }
         draftBtn.disabled = true;
         withUploadedImage(draftBtn, function (imageUrl) {
           draftBtn.disabled = false;
@@ -2390,7 +2490,7 @@
         if (!t || form.contains(t)) return;
         var oldId = editId;
         resetToNewJob();
-        showToast('Đã thoát chế độ sửa tin #' + oldId + ' – bạn đang tạo tin mới.', 'info');
+        showToast(tr('emp.toast_exit_edit', 'Đã thoát chế độ sửa tin #' + oldId + ' – bạn đang tạo tin mới.', { id: oldId }), 'info');
       }, true);
       setEditMode(null);
       renderPreview();
@@ -2441,8 +2541,12 @@
       out += '<button type="button" class="cv-action-btn" data-view-cand="' + a.id + '">' + I('eye', 14) + ' ' + E(tr('emp.act_view_cv', 'Xem CV')) + '</button>';
       if (next.indexOf('reviewing') !== -1) out += '<button type="button" class="cv-action-btn" data-cand-act="reviewing" data-id="' + a.id + '">' + I('check', 14) + ' ' + E(tr('emp.act_approve', 'Duyệt')) + '</button>';
       if (next.indexOf('interview') !== -1) out += '<button type="button" class="cv-action-btn" data-cand-act="interview" data-id="' + a.id + '">' + I('calendar', 14) + ' ' + E(tr('emp.act_interview', 'Phỏng vấn')) + '</button>';
+      /* Đang ở bước phỏng vấn: cho phép cập nhật lịch (giờ / địa điểm / link họp) */
+      if (st === 'interview') out += '<button type="button" class="cv-action-btn" data-cand-act="interview" data-id="' + a.id + '">' + I('calendar', 14) + ' ' + E(tr('emp.act_reschedule', 'Đổi lịch')) + '</button>';
       if (next.indexOf('accepted') !== -1) out += '<button type="button" class="cv-action-btn ok" data-cand-act="accepted" data-id="' + a.id + '">' + I('check', 14) + ' ' + E(tr('emp.act_hire', 'Nhận')) + '</button>';
       if (next.indexOf('rejected') !== -1) out += '<button type="button" class="cv-action-btn danger" data-cand-act="rejected" data-id="' + a.id + '">' + I('x', 14) + ' ' + E(tr('emp.act_reject', 'Từ chối')) + '</button>';
+      /* Đã trúng tuyển: phân công ca làm (mở tab Lịch làm việc) */
+      if (st === 'accepted') out += '<button type="button" class="cv-action-btn ok" data-assign-shift="' + a.id + '">' + I('calendar', 14) + ' ' + E(tr('emp.act_assign_shift', 'Phân công ca làm')) + '</button>';
       return out;
     }
 
@@ -2501,7 +2605,7 @@
               return '<div class="kb-card" data-aid="' + a.id + '"' + (draggable ? ' draggable="true"' : '') + '>' +
                 '<div class="kb-who">' + HG.avatar(c.u.full_name, c.sp.avatar_url, { className: 'cand-avatar-img sm' }) + '<div><b>' + E(c.u.full_name) + '</b><small>' + E(c.sp.university || tr('nav.role.student', 'Sinh viên')) + '</small></div></div>' +
                 '<div class="kb-job">' + E(c.j.title) + '</div><small class="kb-date">' + E(tr('emp.cand_submitted_on', 'Nộp ' + HG.fmtDate(a.applied_at), { date: HG.fmtDate(a.applied_at) })) + '</small>' +
-                (c.st === 'interview' && a.interview_at ? '<small class="kb-meta">' + I('calendar', 12) + ' ' + E(String(a.interview_at).replace('T', ' ')) + '</small>' : '') +
+                (c.st === 'interview' && a.interview_at ? '<small class="kb-meta">' + I('calendar', 12) + ' ' + HG.interviewHtml(a) + '</small>' : '') +
                 (c.st === 'rejected' && a.status_reason ? '<small class="kb-meta bad">' + E(tr('stu.reason_prefix', 'Lý do: ' + a.status_reason, { reason: a.status_reason })) + '</small>' : '') +
                 '<div class="kb-actions">' + candActionBtns(a, c.st) + '</div></div>';
             }).join('') || '<div class="kb-empty">' + E(tr('emp.kb_empty', 'Chưa có hồ sơ')) + '</div>') + '</div></div>';
@@ -2540,6 +2644,8 @@
         renderFullJobsList();
       } else if (currentActiveTab === 4) {
         renderEmployerCandidates();
+      } else if (currentActiveTab === 6 && typeof renderEmployerSchedule === 'function') {
+        renderEmployerSchedule();
       }
     };
 
@@ -2552,6 +2658,9 @@
         accepted: { title: tr('emp.ask_acc_title', 'Xác nhận trúng tuyển'), btn: tr('emp.ask_acc_btn', 'Xác nhận nhận việc'), field: false, hint: tr('emp.ask_acc_hint', 'Sinh viên sẽ được thông báo đã trúng tuyển.') },
         rejected: { title: tr('emp.ask_rej_title', 'Từ chối hồ sơ'), btn: tr('emp.ask_rej_btn', 'Từ chối'), reason: true, danger: true, hint: tr('emp.ask_rej_hint', 'Lý do sẽ được gửi tới sinh viên.') }
       }[kind];
+      /* Ứng viên đã ở bước phỏng vấn -> đây là cập nhật (đổi giờ / địa điểm / link họp) */
+      var resched = kind === 'interview' && statusName(a.status_id) === 'interview';
+      if (resched) cfg = Object.assign({}, cfg, { title: tr('emp.ask_resched_title', 'Cập nhật lịch phỏng vấn'), btn: tr('emp.ask_resched_btn', 'Lưu lịch mới'), hint: tr('emp.ask_resched_hint', 'Sinh viên sẽ thấy lịch mới ngay khi tải lại trang.') });
       return new Promise(function (resolve) {
         var done = false;
         var qrList = [
@@ -2563,22 +2672,55 @@
           className: 'modal-reason', dismissible: true, labelledBy: 'reason-title',
           html: '<h2 id="reason-title">' + E(cfg.title) + '</h2><p style="margin-bottom:14px"><strong>' + E(c.u.full_name) + '</strong> · ' + E(c.j.title) + '</p>' +
             '<form data-form novalidate>' +
-            (cfg.date ? '<label>' + E(tr('emp.ask_int_time', 'Thời gian phỏng vấn')) + ' <span class="req-star">*</span><input type="datetime-local" name="when"></label>' : '') +
+            (cfg.date ? '<label>' + E(tr('emp.ask_int_time', 'Thời gian phỏng vấn')) + ' <span class="req-star">*</span><input type="datetime-local" name="when" required></label>' +
+              '<label>' + E(tr('emp.ask_int_end', 'Giờ kết thúc (không bắt buộc)')) + '<input type="time" name="until"></label>' +
+              '<label>' + E(tr('emp.ask_int_where', 'Địa điểm / link họp (không bắt buộc)')) + '<input type="text" name="where" maxlength="200" placeholder="' + E(tr('emp.ask_int_where_ph', 'VD: Tầng 3, 12 Cầu Giấy hoặc https://meet.google.com/...')) + '"></label>' : '') +
             (cfg.reason ? '<label>' + E(tr('emp.ask_rej_reason', 'Lý do từ chối')) + ' <span class="req-star">*</span><textarea name="reason" rows="4" maxlength="300" placeholder="' + E(tr('emp.ask_rej_ph', 'Ví dụ: Lịch rảnh của bạn chưa phù hợp với ca làm của vị trí này.')) + '"></textarea></label><div class="quick-reasons">' +
               qrList.map(function (r) { return '<button type="button" data-qr="' + E(r) + '">' + E(r) + '</button>'; }).join('') + '</div>' : '') +
             (!cfg.date && !cfg.reason ? '<label>' + E(tr('emp.ask_note_label', 'Ghi chú gửi ứng viên (không bắt buộc)')) + '<textarea name="note" rows="3" maxlength="300"></textarea></label>' : '') +
+            (cfg.date ? '<p class="es-avail-hint is-clash" data-iv-clash hidden></p>' : '') +
             '<p class="form-error" role="alert"></p><p class="hint-line">' + E(cfg.hint) + '</p>' +
             '<div class="modal-actions"><button type="button" class="secondary-btn" data-cancel>' + E(tr('common.cancel', 'Hủy')) + '</button><button type="submit" class="primary-btn' + (cfg.danger ? ' danger' : '') + '">' + E(cfg.btn) + '</button></div></form>',
           onMount: function (api) {
             var f = api.box.querySelector('form'), err = api.box.querySelector('.form-error');
-            if (cfg.date) { var d = new Date(Date.now() + 2 * 86400000); d.setHours(9, 0, 0, 0); var p = function (n) { return ('0' + n).slice(-2); }; f.when.value = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T09:00'; f.when.min = new Date().toISOString().slice(0, 16); }
+            if (cfg.date) {
+              var p = function (n) { return ('0' + n).slice(-2); };
+              var localIso = function (x) { return x.getFullYear() + '-' + p(x.getMonth() + 1) + '-' + p(x.getDate()) + 'T' + p(x.getHours()) + ':' + p(x.getMinutes()); };
+              var d = new Date(Date.now() + 2 * 86400000); d.setHours(9, 0, 0, 0);
+              f.when.value = resched && a.interview_at ? String(a.interview_at).replace(' ', 'T').slice(0, 16) : localIso(d);
+              if (resched && a.interview_location) f.where.value = a.interview_location;
+              /* Giờ kết thúc: lịch cũ (đổi lịch) hoặc mặc định +60 phút; đổi giờ bắt đầu thì dời theo */
+              var addHour = function (v) { var t = String(v || '').slice(11, 16).split(':'); if (t.length < 2) return ''; var mins = Math.min(+t[0] * 60 + +t[1] + 60, 23 * 60 + 59); return p(Math.floor(mins / 60)) + ':' + p(mins % 60); };
+              f.until.value = resched && a.interview_end_at ? String(a.interview_end_at).slice(11, 16) : addHour(f.when.value);
+              f.when.addEventListener('change', function () { f.until.value = addHour(f.when.value); checkShiftClash(); });
+              /* Trùng với ca làm việc sinh viên đã nhận (bảng schedules) -> cảnh báo, NTD vẫn có thể gửi */
+              var clashBox = api.box.querySelector('[data-iv-clash]');
+              var checkShiftClash = function () {
+                if (!clashBox || !HG.findShiftClash) return null;
+                var w = String(f.when.value || ''), day = w.slice(0, 10), from = w.slice(11, 16);
+                var until = f.until.value && f.until.value > from ? f.until.value : addHour(w);
+                var sc = day && from ? HG.findShiftClash(a.student_id, day, from, until, { acceptedOnly: true }) : null;
+                clashBox.hidden = !sc;
+                clashBox.innerHTML = sc ? I('alert', 14) + ' ' + E(tr('emp.iv_clash_shift', 'Trùng với ca làm việc đã xác nhận của ứng viên: "' + sc.title + '" (' + String(sc.start_datetime).replace('T', ' ').slice(11, 16) + '–' + String(sc.end_datetime).replace('T', ' ').slice(11, 16) + ' ngày ' + HG.fmtDate(day) + '). Nên chọn giờ khác.', { title: sc.title, from: String(sc.start_datetime).replace('T', ' ').slice(11, 16), to: String(sc.end_datetime).replace('T', ' ').slice(11, 16), date: HG.fmtDate(day) })) : '';
+                return sc;
+              };
+              f.until.addEventListener('change', checkShiftClash);
+              f.when.addEventListener('input', checkShiftClash);
+              /* Mốc tối thiểu theo GIỜ ĐỊA PHƯƠNG (toISOString() là giờ UTC -> lệch 7 tiếng ở Việt Nam) */
+              f.when.min = localIso(new Date());
+              checkShiftClash();
+            }
             api.box.querySelector('[data-cancel]').addEventListener('click', function () { api.close(false); });
             api.box.addEventListener('click', function (e) { var q = e.target.closest('[data-qr]'); if (q && f.reason) { f.reason.value = q.dataset.qr; f.reason.focus(); } });
             f.addEventListener('submit', function (e) {
               e.preventDefault(); err.textContent = '';
               var meta = {};
               if (cfg.reason) { var r = f.reason.value.trim(); if (r.length < 10) { err.textContent = tr('emp.ask_err_reason', 'Vui lòng nhập lý do từ chối (ít nhất 10 ký tự).'); f.reason.focus(); return; } meta.reason = r; }
-              if (cfg.date) { if (!f.when.value) { err.textContent = tr('emp.ask_err_time', 'Vui lòng chọn thời gian phỏng vấn.'); return; } if (new Date(f.when.value) < new Date()) { err.textContent = tr('emp.ask_err_future', 'Thời gian phỏng vấn phải ở tương lai.'); return; } meta.interview_at = f.when.value; }
+              if (cfg.date) { if (!f.when.value) { err.textContent = tr('emp.ask_err_time', 'Vui lòng chọn thời gian phỏng vấn.'); return; } if (new Date(f.when.value) < new Date()) { err.textContent = tr('emp.ask_err_future', 'Thời gian phỏng vấn phải ở tương lai.'); return; } meta.interview_at = String(f.when.value).slice(0, 16); meta.interview_location = (f.where && f.where.value.trim()) || '';
+                if (f.until && f.until.value) {
+                  if (f.until.value <= meta.interview_at.slice(11, 16)) { err.textContent = tr('emp.ask_err_end', 'Giờ kết thúc phải sau giờ bắt đầu.'); f.until.focus(); return; }
+                  meta.interview_end = f.until.value;
+                } }
               if (f.note && f.note.value.trim()) meta.reason = f.note.value.trim();
               var btn = f.querySelector('[type=submit]');
               HG.busy(btn, function () { done = true; api.close(true); resolve(meta); }, 650);
@@ -2592,17 +2734,36 @@
     function changeCandStatus(aid, kind) {
       var a = HG.applications().filter(function (x) { return x.id === aid; })[0]; if (!a) return;
       var cur = statusName(a.status_id);
-      if ((NEXT[cur] || []).indexOf(kind) === -1) { showToast('Hồ sơ này không thể chuyển sang trạng thái đó.', 'error'); renderEmployerCandidates(); return; }
+      /* Được chuyển tiếp theo NEXT, hoặc đổi lịch khi đang ở bước phỏng vấn (interview -> interview) */
+      var canMove = function (from) { return (NEXT[from] || []).indexOf(kind) !== -1 || (kind === 'interview' && from === 'interview'); };
+      var resched = kind === 'interview' && cur === 'interview';
+      if (!canMove(cur)) { showToast(tr('emp.toast_status_invalid', 'Hồ sơ này không thể chuyển sang trạng thái đó.'), 'error'); renderEmployerCandidates(); return; }
       askStatus(kind, a).then(function (meta) {
         if (!meta) return;
         var latest = HG.applications().filter(function (x) { return x.id === aid; })[0];
-        if (!latest || (NEXT[statusName(latest.status_id)] || []).indexOf(kind) === -1) {
-          showToast('Hồ sơ vừa thay đổi trạng thái (ứng viên có thể đã rút đơn). Danh sách đã được cập nhật.', 'error');
+        if (!latest || !canMove(statusName(latest.status_id))) {
+          showToast(tr('emp.toast_status_changed', 'Hồ sơ vừa thay đổi trạng thái (ứng viên có thể đã rút đơn). Danh sách đã được cập nhật.'), 'error');
           renderEmployerCandidates(); return;
         }
-        if (!HG.setAppStatus(aid, SID[kind], meta)) { showToast('Không cập nhật được trạng thái, vui lòng thử lại.', 'error'); return; }
-        renderEmployerOverview(); renderEmployerCandidates();
-        showToast({ reviewing: 'Đã duyệt hồ sơ ứng viên.', interview: 'Đã gửi lời mời phỏng vấn tới sinh viên!', accepted: 'Ứng viên đã trúng tuyển!', rejected: 'Đã từ chối hồ sơ và gửi lý do cho sinh viên.' }[kind]);
+        /* Chờ Database xác nhận rồi mới báo thành công (trước đây báo thành công ngay, API lỗi thì
+           giao diện tự hoàn tác mà người dùng vẫn tưởng đã cập nhật) */
+        var updating = HG.setAppStatusAsync
+          ? HG.setAppStatusAsync(aid, SID[kind], meta)
+          : Promise.resolve(HG.setAppStatus(aid, SID[kind], meta) ? { ok: true } : { error: true });
+        renderEmployerCandidates();
+        updating.then(function (res) {
+          renderEmployerOverview(); renderEmployerCandidates();
+          if (!res || !res.ok) {
+            var why = res && res.status && typeof res.error === 'string' ? res.error : tr('emp.toast_status_err', 'Không cập nhật được trạng thái, vui lòng thử lại.');
+            showToast(why, 'error'); return;
+          }
+          showToast({
+            reviewing: tr('emp.toast_cand_reviewing', 'Đã duyệt hồ sơ ứng viên.'),
+            interview: resched ? tr('emp.toast_cand_rescheduled', 'Đã cập nhật lịch phỏng vấn và thông báo cho sinh viên.') : tr('emp.toast_cand_interview', 'Đã gửi lời mời phỏng vấn tới sinh viên!'),
+            accepted: tr('emp.toast_cand_accepted', 'Ứng viên đã trúng tuyển!'),
+            rejected: tr('emp.toast_cand_rejected', 'Đã từ chối hồ sơ và gửi lý do cho sinh viên.')
+          }[kind]);
+        });
       });
     }
 
@@ -2618,10 +2779,14 @@
           '<div><strong>' + E(tr('emp.modal_cand_email', 'Email liên hệ:')) + '</strong> ' + E(c.u.email) + '</div><div><strong>' + E(tr('emp.modal_cand_phone', 'Số điện thoại:')) + '</strong> ' + E(c.u.phone) + '</div><div><strong>' + E(tr('emp.modal_cand_date', 'Ngày nộp hồ sơ:')) + '</strong> ' + HG.fmtDate(a.applied_at) + '</div>' +
           /* File CV thật trên máy chủ (backend/uploads) */
           (function () {
+            /* URL luôn ghép với API_BASE_URL (config.js) qua HG.resolveFileUrl -> không 404 khi frontend & backend chạy tách */
             var cvRec = byId(cvs, a.cv_id), cvUrl = HG.resolveFileUrl((cvRec && cvRec.file_url) || a.cv_url || '');
+            var cvName = (cvRec && cvRec.file_name) || String(cvUrl).split('/').pop() || 'CV';
             return '<div><strong>' + E(tr('emp.modal_cand_cv', 'CV đính kèm:')) + '</strong> ' + (cvUrl
-              ? '<a href="' + E(cvUrl) + '" target="_blank" rel="noopener" style="font-weight:700;">' + I('file', 14) + ' ' + E((cvRec && cvRec.file_name) || 'CV') + '</a>'
-              : '<span style="color:#d9485f;">' + E(tr('emp.modal_cand_no_cv', 'Không tìm thấy file CV')) + '</span>') + '</div>';
+              ? '<a href="' + E(cvUrl) + '" target="_blank" rel="noopener" style="font-weight:700;">' + I('file', 14) + ' ' + E(cvName) + '</a>' +
+                ' · <a href="' + E(cvUrl) + '" download="' + E(cvName) + '" target="_blank" rel="noopener" style="font-weight:600;">' + E(tr('emp.cv_download', 'Tải xuống')) + '</a>'
+              : '<span style="color:#d9485f;">' + E(tr('emp.modal_cand_no_cv', 'Không tìm thấy file CV')) + '</span>') + '</div>' +
+              (c.st === 'interview' && a.interview_at ? '<div><strong>' + E(tr('emp.modal_cand_interview', 'Lịch phỏng vấn:')) + '</strong> ' + HG.interviewHtml(a) + '</div>' : '');
           })() +
           '<div style="margin-top:10px;"><strong>' + E(tr('emp.modal_cand_msg', 'Lời nhắn từ sinh viên:')) + '</strong><br><em style="color:#505c78;">"' + E(a.cover_letter || tr('emp.modal_cand_no_msg', 'Sinh viên không để lại lời nhắn.')) + '"</em></div></div>' +
           '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;"><span>' + E(tr('emp.modal_cand_status', 'Trạng thái:')) + ' <i class="status ' + st[1] + '">' + E(st[0]) + '</i></span>' +
@@ -2648,7 +2813,7 @@
               api.close();
               HG.rr.openReportModal({ targets: [
                 { type: 'user', targetId: c.u.id, label: c.u.full_name },
-                { type: 'application', targetId: a.id, label: 'Đơn ứng tuyển #' + a.id + ' – ' + c.j.title }
+                { type: 'application', targetId: a.id, label: tr('rep.target.app_fmt', 'Đơn ứng tuyển #' + a.id, { id: a.id }) + ' – ' + c.j.title }
               ] });
             }
           });
@@ -2688,12 +2853,320 @@
         var a = HG.applications().filter(function (x) { return x.id === id; })[0]; if (!a) return;
         var to = col.dataset.col, cur = statusName(a.status_id);
         if (to === cur) return;
-        if ((NEXT[cur] || []).indexOf(to) === -1) { showToast('Không thể chuyển hồ sơ từ "' + getCandLabel(cur)[0] + '" sang "' + getCandLabel(to)[0] + '".', 'error'); return; }
+        if ((NEXT[cur] || []).indexOf(to) === -1) { showToast(tr('emp.toast_status_move_err', 'Không thể chuyển hồ sơ từ "' + getCandLabel(cur)[0] + '" sang "' + getCandLabel(to)[0] + '".', { from: getCandLabel(cur)[0], to: getCandLabel(to)[0] }), 'error'); return; }
         changeCandStatus(id, to);
       });
     }
+    /* =========================================================
+       TAB 6: LỊCH LÀM VIỆC – NTD phân công ca cho sinh viên đã trúng tuyển (đơn status_id = 4)
+       - Lọc theo công việc / sinh viên, xem khung giờ rảnh trong tuần (availabilities) của sinh viên
+       - Tạo / sửa / hủy ca qua HG.saveSchedule / HG.deleteSchedule (Backend kiểm tra quyền + trùng lịch)
+       - Theo dõi trạng thái xác nhận: Chờ xác nhận · Đã nhận ca · Sinh viên từ chối (kèm lý do)
+       ========================================================= */
+    var esJob = 'all', esStudent = 'all', esFilter = 'all';
+    var ES_DOW = function () { return [tr('day.mon', 'T2'), tr('day.tue', 'T3'), tr('day.wed', 'T4'), tr('day.thu', 'T5'), tr('day.fri', 'T6'), tr('day.sat', 'T7'), tr('day.sun', 'CN')]; };
+    var hhmm = function (v) { return String(v || '').replace('T', ' ').slice(11, 16) || String(v || '').slice(0, 5); };
+    var toMinutes = function (v) { var p = String(v || '').slice(0, 5).split(':'); return +p[0] * 60 + +p[1]; };
+    var localDay = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+
+    function esShiftStatus(s) { return HG.shiftStatusOf ? HG.shiftStatusOf(s) : (s.shift_status || 'accepted'); }
+    function esStatusPair(k) {
+      return ({
+        pending: [tr('emp.es_st_pending', 'Chờ sinh viên xác nhận'), 'pending'],
+        accepted: [tr('emp.es_st_accepted', 'Đã nhận ca'), 'accepted'],
+        rejected: [tr('emp.es_st_rejected', 'Sinh viên từ chối'), 'rejected']
+      })[k] || [tr('emp.es_st_accepted', 'Đã nhận ca'), 'accepted'];
+    }
+    /* Cặp (sinh viên, công việc) đã trúng tuyển trong các tin của NTD này */
+    function esHired() {
+      return getOwnApps().filter(function (a) { return a.status_id === 4; }).map(function (a) {
+        var c = candInfo(a);
+        return { app: a, student_id: a.student_id, job_id: a.job_id, sp: c.sp, u: c.u, j: c.j };
+      });
+    }
+    function esStudents(jobFilter) {
+      var seen = {}, out = [];
+      esHired().forEach(function (h) {
+        if (jobFilter !== 'all' && String(h.job_id) !== String(jobFilter)) return;
+        if (seen[h.student_id]) return;
+        seen[h.student_id] = true; out.push(h);
+      });
+      return out.sort(function (a, b) { return String(a.u.full_name).localeCompare(String(b.u.full_name)); });
+    }
+    function esJobsOfStudent(studentId) {
+      return esHired().filter(function (h) { return h.student_id === studentId; }).map(function (h) { return h.j; });
+    }
+    function esStudentName(studentId) {
+      var sp = byId(student_profiles, studentId), u = sp && byId(users, sp.user_id);
+      return (u && u.full_name) || tr('nav.role.student', 'Sinh viên');
+    }
+    /* Ca thuộc các tin của NTD (kể cả ca SV tự gắn vào tin của mình) */
+    function esShifts() {
+      var ownIds = getOwnJobs().map(function (j) { return j.id; });
+      var list = (typeof schedules !== 'undefined' && Array.isArray(schedules)) ? schedules : [];
+      return list.filter(function (s) { return s && s.job_id && ownIds.indexOf(s.job_id) !== -1; })
+        .sort(function (a, b) { return String(a.start_datetime).localeCompare(String(b.start_datetime)); });
+    }
+    function esAvailOf(studentId) {
+      var list = (typeof availabilities !== 'undefined' && Array.isArray(availabilities)) ? availabilities : [];
+      return list.filter(function (a) { return a && a.student_id === studentId && a.is_available !== false; })
+        .sort(function (a, b) { return (a.day_of_week - b.day_of_week) || String(a.start_time).localeCompare(String(b.start_time)); });
+    }
+    /* Đối chiếu ca với giờ rảnh (giống kiểm tra của Backend) -> câu cảnh báo hoặc '' */
+    function esAvailWarning(studentId, date, from, to) {
+      if (!studentId || !date || !from || !to) return '';
+      var d = new Date(date + 'T00:00:00'), dow = ((d.getDay() + 6) % 7) + 1;
+      var free = esAvailOf(studentId).filter(function (a) { return a.day_of_week === dow; });
+      var a = toMinutes(from), b = toMinutes(to);
+      if (free.some(function (x) { return toMinutes(x.start_time) <= a && b <= toMinutes(x.end_time); })) return '';
+      var dayLabel = ES_DOW()[dow - 1];
+      if (!free.length) return tr('emp.es_warn_no_avail', 'Sinh viên chưa đăng ký giờ rảnh vào ' + dayLabel + ' – ca này nằm ngoài khung giờ rảnh.', { day: dayLabel });
+      var ranges = free.map(function (x) { return hhmm('2000-01-01 ' + x.start_time) + '–' + hhmm('2000-01-01 ' + x.end_time); }).join(', ');
+      return tr('emp.es_warn_outside', 'Ca nằm ngoài khung giờ rảnh của sinh viên vào ' + dayLabel + ' (' + ranges + ').', { day: dayLabel, ranges: ranges });
+    }
+    function esClash(studentId, date, from, to, exceptId) {
+      var list = (typeof schedules !== 'undefined' && Array.isArray(schedules)) ? schedules : [];
+      var a = toMinutes(from), b = toMinutes(to);
+      return list.filter(function (s) {
+        if (!s || s.student_id !== studentId || s.id === exceptId || esShiftStatus(s) === 'rejected') return false;
+        var sd = String(s.start_datetime).replace('T', ' ');
+        return sd.slice(0, 10) === date && toMinutes(sd.slice(11, 16)) < b && toMinutes(String(s.end_datetime).replace('T', ' ').slice(11, 16)) > a;
+      })[0] || null;
+    }
+
+    function esRenderToolbar() {
+      var jobSel = $('es-job-select'), stuSel = $('es-student-select');
+      if (!jobSel || !stuSel) return;
+      var hiredJobIds = {};
+      esHired().forEach(function (h) { hiredJobIds[h.job_id] = h.j; });
+      if (esJob !== 'all' && !hiredJobIds[esJob]) esJob = 'all';
+      jobSel.setAttribute('aria-label', tr('emp.es_filter_job', 'Lọc theo công việc'));
+      jobSel.innerHTML = '<option value="all">' + E(tr('emp.es_all_jobs', 'Tất cả công việc')) + '</option>' +
+        Object.keys(hiredJobIds).map(function (id) { return '<option value="' + id + '"' + (String(esJob) === id ? ' selected' : '') + '>' + E(hiredJobIds[id].title) + '</option>'; }).join('');
+      var studs = esStudents(esJob);
+      if (esStudent !== 'all' && !studs.some(function (h) { return String(h.student_id) === String(esStudent); })) esStudent = 'all';
+      stuSel.setAttribute('aria-label', tr('emp.es_filter_student', 'Chọn sinh viên'));
+      stuSel.innerHTML = '<option value="all">' + E(tr('emp.es_all_students', 'Tất cả sinh viên trúng tuyển')) + '</option>' +
+        studs.map(function (h) { return '<option value="' + h.student_id + '"' + (String(esStudent) === String(h.student_id) ? ' selected' : '') + '>' + E(h.u.full_name) + '</option>'; }).join('');
+      var addBtn = $('es-add-btn'); if (addBtn) addBtn.disabled = !studs.length;
+    }
+
+    function esRenderHired() {
+      var box = $('es-hired-panel'); if (!box) return;
+      var studs = esStudents(esJob);
+      var head = '<div class="panel-title"><h3>' + E(tr('emp.es_hired_title', 'Sinh viên đã trúng tuyển')) + '</h3></div>';
+      if (!studs.length) {
+        box.innerHTML = head + HG.empty('users', tr('emp.es_no_hired_title', 'Chưa có sinh viên trúng tuyển'), tr('emp.es_no_hired_desc', 'Nhận ứng viên ở tab "Quản lý ứng viên" để bắt đầu phân công ca làm.'), '<button type="button" class="secondary-btn small" data-goto-tab="4">' + E(tr('emp.tab_candidates', 'Quản lý ứng viên')) + '</button>');
+        return;
+      }
+      box.innerHTML = head + '<div class="es-hired-list">' + studs.map(function (h) {
+        var on = String(esStudent) === String(h.student_id);
+        var jobsTxt = esJobsOfStudent(h.student_id).map(function (j) { return j.title; }).join(', ');
+        return '<button type="button" class="es-hired' + (on ? ' active' : '') + '" data-es-student="' + h.student_id + '" aria-pressed="' + on + '">' +
+          HG.avatar(h.u.full_name, h.sp.avatar_url, { className: 'cand-avatar-img sm' }) +
+          '<span><b>' + E(h.u.full_name) + '</b><small>' + E(jobsTxt) + '</small></span></button>';
+      }).join('') + '</div>';
+    }
+
+    function esRenderAvail() {
+      var box = $('es-avail-panel'); if (!box) return;
+      var DOW = ES_DOW();
+      var head = '<div class="panel-title"><h3>' + E(tr('emp.es_avail_title', 'Khung giờ rảnh trong tuần')) + '</h3></div>';
+      if (esStudent === 'all') {
+        box.innerHTML = head + '<p class="es-muted">' + E(tr('emp.es_avail_pick', 'Chọn một sinh viên để xem giờ rảnh và xếp ca phù hợp.')) + '</p>';
+        return;
+      }
+      var sidNum = Number(esStudent), av = esAvailOf(sidNum);
+      box.innerHTML = head + '<p class="es-muted">' + E(esStudentName(sidNum)) + '</p>' +
+        (av.length ? '<div class="es-week">' + DOW.map(function (d, i) {
+          var slots = av.filter(function (a) { return a.day_of_week === i + 1; });
+          return '<div class="es-day"><strong>' + E(d) + '</strong>' + (slots.length
+            ? slots.map(function (a) { return '<span class="es-slot">' + E(String(a.start_time).slice(0, 5)) + '–' + E(String(a.end_time).slice(0, 5)) + '</span>'; }).join('')
+            : '<em>—</em>') + '</div>';
+        }).join('') + '</div>'
+          : '<p class="es-muted">' + E(tr('emp.es_avail_none', 'Sinh viên chưa đăng ký khung giờ rảnh. Bạn vẫn có thể phân công ca, sinh viên sẽ xác nhận hoặc từ chối.')) + '</p>');
+    }
+
+    function esRenderShifts() {
+      var box = $('es-shifts-panel'); if (!box) return;
+      var all = esShifts().filter(function (s) {
+        if (esJob !== 'all' && String(s.job_id) !== String(esJob)) return false;
+        if (esStudent !== 'all' && String(s.student_id) !== String(esStudent)) return false;
+        return true;
+      });
+      var counts = { all: all.length, pending: 0, accepted: 0, rejected: 0 };
+      all.forEach(function (s) { counts[esShiftStatus(s)]++; });
+      var list = all.filter(function (s) { return esFilter === 'all' || esShiftStatus(s) === esFilter; });
+      var pills = [['all', tr('emp.cf_all', 'Tất cả')], ['pending', esStatusPair('pending')[0]], ['accepted', esStatusPair('accepted')[0]], ['rejected', esStatusPair('rejected')[0]]];
+      var nowStr = localDay(new Date()) + ' ' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes());
+      box.innerHTML = '<div class="panel-title"><h3>' + E(tr('emp.es_shifts_title', 'Ca đã phân công')) + '</h3></div>' +
+        '<div class="dash-pills es-pills">' + pills.map(function (p) {
+          return '<button type="button" class="dash-pill' + (esFilter === p[0] ? ' active' : '') + '" data-es-filter="' + p[0] + '">' + E(p[1]) + ' <span class="pill-count">' + counts[p[0]] + '</span></button>';
+        }).join('') + '</div>' +
+        (list.length ? '<div class="es-table-wrap"><table class="es-table"><thead><tr>' +
+          '<th>' + E(tr('emp.es_col_time', 'Thời gian')) + '</th><th>' + E(tr('emp.es_col_student', 'Sinh viên')) + '</th><th>' + E(tr('emp.es_col_job', 'Công việc')) + '</th>' +
+          '<th>' + E(tr('emp.es_col_note', 'Ghi chú')) + '</th><th>' + E(tr('emp.es_col_status', 'Trạng thái')) + '</th><th></th></tr></thead><tbody>' +
+          list.map(function (s) {
+            var stKey = esShiftStatus(s), pair = esStatusPair(stKey), j = byId(JOBS, s.job_id) || { title: '#' + s.job_id };
+            var start = String(s.start_datetime).replace('T', ' '), past = String(s.end_datetime).replace('T', ' ').slice(0, 16) < nowStr;
+            var note = HG.cleanNoteOf ? HG.cleanNoteOf(s) : (s.note || '');
+            var reason = s.decline_reason || '';
+            return '<tr class="' + (past ? 'past' : '') + '"><td><b>' + E(start.slice(11, 16)) + '–' + E(hhmm(s.end_datetime)) + '</b><small>' + E(HG.fmtDate(start.slice(0, 10))) + '</small></td>' +
+              '<td>' + E(esStudentName(s.student_id)) + '</td><td>' + E(j.title) + '<small>' + E(s.title) + '</small></td>' +
+              '<td>' + (note ? E(note) : '<span class="es-muted">—</span>') + '</td>' +
+              '<td><span class="status ' + pair[1] + '">' + E(pair[0]) + '</span>' + (stKey === 'rejected' && reason ? '<small class="reason-line">' + E(tr('stu.reason_prefix', 'Lý do: ' + reason, { reason: reason })) + '</small>' : '') + '</td>' +
+              '<td class="es-acts">' + (past ? '' :
+                '<button type="button" class="cv-action-btn" data-es-edit="' + s.id + '">' + I('edit', 14) + ' ' + E(stKey === 'rejected' ? tr('emp.es_reassign', 'Giao lại') : tr('sched.edit_btn', 'Sửa')) + '</button>' +
+                '<button type="button" class="cv-action-btn danger" data-es-del="' + s.id + '">' + I('trash', 14) + ' ' + E(tr('emp.es_cancel_shift', 'Hủy ca')) + '</button>') + '</td></tr>';
+          }).join('') + '</tbody></table></div>'
+          : HG.empty('calendar', tr('emp.es_no_shift_title', 'Chưa có ca nào'), tr('emp.es_no_shift_desc', 'Bấm "Phân công ca mới" để giao ca cho sinh viên đã trúng tuyển.')));
+    }
+
+    function renderEmployerSchedule() {
+      if (!$('es-shifts-panel')) return;
+      esRenderToolbar(); esRenderHired(); esRenderAvail(); esRenderShifts();
+    }
+
+    /* Form tạo / sửa ca (modal). preset: { student_id, job_id } */
+    function esShiftForm(existing, preset) {
+      var hired = esHired();
+      if (!hired.length) { showToast(tr('emp.es_no_hired_title', 'Chưa có sinh viên trúng tuyển'), 'error'); return; }
+      preset = preset || {};
+      var editing = !!existing;
+      var curStudent = editing ? existing.student_id : (preset.student_id || (esStudent !== 'all' ? Number(esStudent) : (esStudents(esJob)[0] || hired[0]).student_id));
+      var curJob = editing ? existing.job_id : (preset.job_id || (esJob !== 'all' ? Number(esJob) : null));
+      var tomorrow = new Date(Date.now() + 86400000);
+      var startStr = editing ? String(existing.start_datetime).replace('T', ' ') : '';
+      var studentOpts = function () {
+        return esStudents('all').map(function (h) { return '<option value="' + h.student_id + '"' + (h.student_id === curStudent ? ' selected' : '') + '>' + E(h.u.full_name) + '</option>'; }).join('');
+      };
+      var jobOpts = function (stuId) {
+        var js = esJobsOfStudent(stuId);
+        if (!js.some(function (j) { return j.id === curJob; })) curJob = js[0] ? js[0].id : null;
+        return js.map(function (j) { return '<option value="' + j.id + '"' + (j.id === curJob ? ' selected' : '') + '>' + E(j.title) + '</option>'; }).join('');
+      };
+      HG.modal.open({
+        className: 'modal-reason modal-shift', dismissible: true, labelledBy: 'es-form-title',
+        html: '<h2 id="es-form-title">' + E(editing ? tr('emp.es_edit_title', 'Sửa ca làm việc') : tr('emp.es_add_title', 'Phân công ca làm việc')) + '</h2>' +
+          '<form class="shift-form" novalidate>' +
+          '<label><span>' + E(tr('emp.es_lbl_student', 'Sinh viên trúng tuyển')) + '</span> <span class="req-star">*</span><select name="student"' + (editing ? ' disabled' : '') + '>' + studentOpts() + '</select></label>' +
+          '<label><span>' + E(tr('sched.lbl_job', 'Công việc')) + '</span> <span class="req-star">*</span><select name="job">' + jobOpts(curStudent) + '</select></label>' +
+          '<label><span>' + E(tr('sched.lbl_shift_name', 'Tên ca')) + '</span> <span class="req-star">*</span><input name="title" maxlength="120" value="' + E(editing ? existing.title : '') + '" placeholder="' + E(tr('emp.es_ph_title', 'VD: Ca sáng phục vụ')) + '"></label>' +
+          '<div class="shift-form-row"><label><span>' + E(tr('sched.lbl_date', 'Ngày')) + '</span> <span class="req-star">*</span><input type="date" name="date" value="' + (editing ? startStr.slice(0, 10) : localDay(tomorrow)) + '" min="' + localDay(new Date()) + '"></label>' +
+          '<label><span>' + E(tr('sched.lbl_from', 'Từ')) + '</span> <span class="req-star">*</span><input type="time" name="from" value="' + (editing ? startStr.slice(11, 16) : '08:00') + '"></label>' +
+          '<label><span>' + E(tr('sched.lbl_to', 'Đến')) + '</span> <span class="req-star">*</span><input type="time" name="to" value="' + (editing ? hhmm(existing.end_datetime) : '12:00') + '"></label></div>' +
+          '<p class="es-avail-hint" data-avail-hint hidden></p>' +
+          '<label><span>' + E(tr('sched.lbl_note', 'Ghi chú')) + '</span><textarea name="note" rows="2" maxlength="300" placeholder="' + E(tr('sched.ph_optional', 'Không bắt buộc')) + '">' + E(editing ? (HG.cleanNoteOf ? HG.cleanNoteOf(existing) : existing.note || '') : '') + '</textarea></label>' +
+          '<p class="hint-line">' + E(editing ? tr('emp.es_hint_edit', 'Đổi giờ hoặc giao lại ca bị từ chối: sinh viên sẽ cần xác nhận lại.') : tr('emp.es_hint_add', 'Sinh viên sẽ nhận thông báo và cần xác nhận nhận ca.')) + '</p>' +
+          '<p class="form-error" role="alert"></p>' +
+          '<div class="modal-actions"><button type="button" class="secondary-btn" data-close>' + E(tr('common.cancel', 'Hủy')) + '</button><button type="submit" class="primary-btn">' + E(editing ? tr('sched.save_changes', 'Lưu thay đổi') : tr('emp.es_assign_btn', 'Giao ca')) + '</button></div></form>',
+        onMount: function (api) {
+          var f = api.box.querySelector('form'), err = api.box.querySelector('.form-error'), hint = api.box.querySelector('[data-avail-hint]');
+          var defaultTitle = function () { var j = byId(JOBS, Number(f.job.value)); return j ? tr('emp.es_default_title', 'Ca làm việc – ' + j.title, { job: j.title }) : ''; };
+          if (!editing) f.title.value = defaultTitle();
+          var updHint = function () {
+            var stuNow = Number(f.student.value);
+            var iv = HG.findInterviewClash && f.date.value && f.from.value && f.to.value ? HG.findInterviewClash(stuNow, f.date.value, f.from.value, f.to.value) : null;
+            var w = iv ? HG.interviewClashMsg(iv) : esAvailWarning(stuNow, f.date.value, f.from.value, f.to.value);
+            hint.hidden = !w; hint.classList.toggle('is-clash', !!iv); hint.innerHTML = w ? I('alert', 14) + ' ' + E(w) : '';
+          };
+          f.student.addEventListener('change', function () {
+            var wasDefault = f.title.value === defaultTitle();
+            curStudent = Number(f.student.value); f.job.innerHTML = jobOpts(curStudent);
+            if (wasDefault) f.title.value = defaultTitle();
+            updHint();
+          });
+          f.job.addEventListener('change', function () { curJob = Number(f.job.value); });
+          ['date', 'from', 'to'].forEach(function (n) { f[n].addEventListener('change', updHint); });
+          updHint();
+          f.addEventListener('submit', function (e) {
+            e.preventDefault(); err.textContent = '';
+            var stuId = Number(f.student.value), jobId = Number(f.job.value), title = f.title.value.trim();
+            var d = f.date.value, a = f.from.value, b = f.to.value;
+            if (!stuId || !jobId) { err.textContent = tr('emp.es_err_pick', 'Vui lòng chọn sinh viên và công việc.'); return; }
+            if (title.length < 2) { err.textContent = tr('sched.err_title_min', 'Vui lòng nhập tên ca (ít nhất 2 ký tự).'); f.title.focus(); return; }
+            if (!d || !a || !b) { err.textContent = tr('sched.err_time_req', 'Vui lòng chọn ngày, giờ bắt đầu và giờ kết thúc.'); return; }
+            if (toMinutes(b) <= toMinutes(a)) { err.textContent = tr('sched.err_time_order', 'Giờ kết thúc phải sau giờ bắt đầu (ca qua đêm hãy tách thành 2 ca).'); return; }
+            if (d + ' ' + a < localDay(new Date()) + ' ' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes())) { err.textContent = tr('emp.es_err_past', 'Thời gian ca phải ở tương lai.'); return; }
+            var ivClash = HG.findInterviewClash ? HG.findInterviewClash(stuId, d, a, b) : null;
+            if (ivClash) { err.textContent = HG.interviewClashMsg(ivClash); return; }
+            var clash = esClash(stuId, d, a, b, editing ? existing.id : null);
+            if (clash) { err.textContent = tr('emp.es_err_clash', 'Trùng lịch với ca "' + clash.title + '" của sinh viên (' + hhmm(clash.start_datetime) + '–' + hhmm(clash.end_datetime) + '). Vui lòng chọn khung giờ khác.', { title: clash.title, from: hhmm(clash.start_datetime), to: hhmm(clash.end_datetime) }); return; }
+            var payload = { student_id: stuId, job_id: jobId, title: title, note: f.note.value.trim() || null, start_datetime: d + 'T' + a + ':00', end_datetime: d + 'T' + b + ':00' };
+            var timeChanged = editing && (payload.start_datetime.slice(0, 16) !== String(existing.start_datetime).replace(' ', 'T').slice(0, 16) || payload.end_datetime.slice(0, 16) !== String(existing.end_datetime).replace(' ', 'T').slice(0, 16));
+            var wasRejected = editing && esShiftStatus(existing) === 'rejected';
+            HG.busyAsync(f.querySelector('[type=submit]'), function () { return HG.saveSchedule(payload, editing ? existing.id : null); }).then(function (res) {
+              if (res && res.busy) return;
+              if (!res || !res.ok) { if (api.isOpen()) err.textContent = (res && res.error) || tr('emp.es_err_save', 'Không lưu được ca làm việc.'); showToast((res && res.error) || tr('emp.es_err_save', 'Không lưu được ca làm việc.'), 'error'); return; }
+              api.close(true);
+              var sp = byId(student_profiles, stuId), j = byId(JOBS, jobId) || { title: '' };
+              var when = HG.fmtDate(d) + ' (' + a + '–' + b + ')';
+              if (sp && HG.notify) {
+                var msg = !editing
+                  ? tr('notif.stu_shift_assigned', emp.company_name + ' đã phân công ca "' + title + '" (' + j.title + ') ngày ' + when + '. Vui lòng xác nhận nhận ca.', { company: emp.company_name, title: title, job: j.title, when: when })
+                  : (timeChanged || wasRejected)
+                    ? tr('notif.stu_shift_changed', emp.company_name + ' đã cập nhật ca "' + title + '" sang ngày ' + when + '. Vui lòng xác nhận lại.', { company: emp.company_name, title: title, when: when })
+                    : tr('notif.stu_shift_note', emp.company_name + ' đã cập nhật thông tin ca "' + title + '" ngày ' + when + '.', { company: emp.company_name, title: title, when: when });
+                HG.notify(sp.user_id, msg, { link: 'student.html?tab=5', kind: 'shift' });
+              }
+              esStudent = String(stuId); esFilter = 'all';
+              renderEmployerSchedule();
+              showToast(editing ? tr('emp.es_toast_updated', 'Đã cập nhật ca làm việc.') : tr('emp.es_toast_assigned', 'Đã giao ca cho ' + esStudentName(stuId) + ', đang chờ sinh viên xác nhận.', { name: esStudentName(stuId) }));
+              if (res.outside_availability && res.warning) showToast(res.warning, 'info');
+            });
+          });
+        }
+      });
+    }
+
+    function esDeleteShift(s) {
+      var start = String(s.start_datetime).replace('T', ' ');
+      var when = HG.fmtDate(start.slice(0, 10)) + ' (' + start.slice(11, 16) + '–' + hhmm(s.end_datetime) + ')';
+      HG.confirm({
+        title: tr('emp.es_del_title', 'Hủy ca làm việc?'),
+        message: tr('emp.es_del_msg', 'Hủy ca "' + s.title + '" của ' + esStudentName(s.student_id) + ' ngày ' + when + '? Sinh viên sẽ được thông báo.', { title: s.title, name: esStudentName(s.student_id), when: when }),
+        confirmText: tr('emp.es_cancel_shift', 'Hủy ca'), cancelText: tr('sched.keep_shift_btn', 'Giữ lại'), danger: true, icon: 'trash'
+      }).then(function (ok) {
+        if (!ok) return;
+        HG.deleteSchedule(s.id).then(function (res) {
+          if (!res || !res.ok) { showToast((res && res.error) || tr('emp.es_err_del', 'Không hủy được ca làm việc.'), 'error'); return; }
+          var sp = byId(student_profiles, s.student_id);
+          if (sp && HG.notify) HG.notify(sp.user_id, tr('notif.stu_shift_cancelled', emp.company_name + ' đã hủy ca "' + s.title + '" ngày ' + when + '.', { company: emp.company_name, title: s.title, when: when }), { link: 'student.html?tab=5', kind: 'shift' });
+          renderEmployerSchedule();
+          showToast(tr('emp.es_toast_deleted', 'Đã hủy ca làm việc.'));
+        });
+      });
+    }
+
+    /* Mở tab Lịch làm việc từ nút "Phân công ca làm" trên thẻ ứng viên trúng tuyển (Tab 4) */
+    function esOpenAssign(appId) {
+      var a = HG.applications().filter(function (x) { return x.id === appId; })[0]; if (!a) return;
+      esJob = String(a.job_id); esStudent = String(a.student_id);
+      showTab(6); renderEmployerSchedule();
+      esShiftForm(null, { student_id: a.student_id, job_id: a.job_id });
+    }
+
+    (function bindEmployerSchedule() {
+      var view = document.querySelector('.dash-view[data-view="6"]'); if (!view) return;
+      $('es-job-select').addEventListener('change', function (e) { esJob = e.target.value; esStudent = 'all'; renderEmployerSchedule(); });
+      $('es-student-select').addEventListener('change', function (e) { esStudent = e.target.value; renderEmployerSchedule(); });
+      $('es-add-btn').addEventListener('click', function () { esShiftForm(null); });
+      view.addEventListener('click', function (e) {
+        var b;
+        if ((b = e.target.closest('[data-es-student]'))) { esStudent = String(esStudent) === b.dataset.esStudent ? 'all' : b.dataset.esStudent; renderEmployerSchedule(); return; }
+        if ((b = e.target.closest('[data-es-filter]'))) { esFilter = b.dataset.esFilter; esRenderShifts(); return; }
+        if ((b = e.target.closest('[data-es-edit]'))) { var s1 = byId(esShifts(), Number(b.dataset.esEdit)); if (s1) esShiftForm(s1); return; }
+        if ((b = e.target.closest('[data-es-del]'))) { var s2 = byId(esShifts(), Number(b.dataset.esDel)); if (s2) esDeleteShift(s2); }
+      });
+      document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-assign-shift]');
+        if (b) { e.preventDefault(); esOpenAssign(Number(b.dataset.assignShift)); }
+      });
+      renderEmployerSchedule();
+    })();
+
     /* Hồ sơ mới / ứng viên rút đơn: cập nhật ngay */
-    function refreshCands() { renderEmployerOverview(); renderFullJobsList(); renderEmployerCandidates(); }
+    function refreshCands() { renderEmployerOverview(); renderFullJobsList(); renderEmployerCandidates(); renderEmployerSchedule(); }
     window.addEventListener('storage', function (e) { if (e.key === 'hg_app_patches' || e.key === 'hg_apps') refreshCands(); });
     document.addEventListener('hg:notify', refreshCands);
     document.addEventListener('hg:synced', refreshCands);
@@ -2713,7 +3186,7 @@
         [].forEach.call(ins, function (i) { i.classList.remove('invalid'); });
         HG.changePassword(ins[0].value, ins[1].value, ins[2].value).then(function (r) {
           if (r.error) { ins[r.field].classList.add('invalid'); ins[r.field].focus(); showToast(r.error, 'error'); return; }
-          showToast('Đã đổi mật khẩu thành công! Lần đăng nhập sau hãy dùng mật khẩu mới.');
+          showToast(tr('common.toast_pw_changed', 'Đã đổi mật khẩu thành công! Lần đăng nhập sau hãy dùng mật khẩu mới.'));
           empPw.reset();
         });
       });
@@ -2721,7 +3194,7 @@
     if (empPref) {
       empPref.addEventListener('submit', function(e) {
         e.preventDefault();
-        showToast('Đã lưu tùy chọn thông báo tuyển dụng!');
+        showToast(tr('emp.toast_prefs_saved', 'Đã lưu tùy chọn thông báo tuyển dụng!'));
       });
     }
   }
@@ -2850,6 +3323,9 @@
 
     /* Nút thao tác theo trạng thái: chờ duyệt -> Duyệt / Từ chối; đã duyệt -> Khóa; từ chối/khóa -> Duyệt lại */
     function modButtons(j, withText) {
+      return previewBtn(j, withText) + modActionButtons(j, withText);
+    }
+    function modActionButtons(j, withText) {
       var t = function (x) { return withText ? ' ' + E(x) : ''; };
       var ic = withText ? '' : ' icon-btn';   // bảng rút gọn ở Tổng quan: nút chỉ có icon
       var appTitle = tr('adm.act_approve_title', 'Phê duyệt tin tuyển dụng');
@@ -2861,6 +3337,156 @@
       if (j.status === 'approved') return '<button class="cv-action-btn danger' + ic + (withText ? '' : ' warn') + '" data-act="locked" data-id="' + j.id + '" title="' + E(lockTitle) + '" aria-label="' + E(lockTitle + ' ' + j.title) + '">' + I('shield', 16) + t(tr('adm.act_lock', 'Khóa')) + '</button>';
       if (j.status === 'rejected' || j.status === 'locked') return '<button class="approve' + ic + ' ok" data-act="approved" data-id="' + j.id + '" title="' + E(reappTitle) + '" aria-label="' + E(reappTitle + ' ' + j.title) + '">' + I('check', 16) + t(tr('adm.act_reapprove', 'Duyệt lại')) + '</button>';
       return '<span style="color:#9aa2b2">—</span>';
+    }
+
+
+    /* ───────────── Xem trước tin & xác nhận Duyệt / Từ chối ─────────────
+       - Nút "Xem chi tiết" (hoặc bấm tiêu đề) mở modal xem trước đầy đủ như góc nhìn Sinh viên.
+       - Duyệt / Từ chối (ở bảng hay trong modal) luôn hỏi xác nhận trước khi gọi API. */
+    function previewBtn(j, withText) {
+      var lbl = tr('adm.act_preview', 'Xem chi tiết');
+      return '<button type="button" class="cv-action-btn' + (withText ? '' : ' icon-btn') + '" data-preview-job="' + j.id + '" title="' + E(lbl) + '" aria-label="' + E(lbl + ' ' + j.title) + '">' + I('eye', 16) + (withText ? ' ' + E(lbl) : '') + '</button>';
+    }
+    function jpField(label, value) {
+      return value ? '<div class="jp-field"><span>' + E(label) + '</span><b>' + E(value) + '</b></div>' : '';
+    }
+    function jpSection(label, text) {
+      return '<section class="jp-sec"><h4>' + E(label) + '</h4>' +
+        (text && String(text).trim() ? '<p>' + E(text) + '</p>' : '<p class="jp-empty">' + E(tr('adm.jp_not_provided', 'Nhà tuyển dụng chưa cung cấp thông tin này.')) + '</p>') + '</section>';
+    }
+    function openJobPreview(jid) {
+      var j = byId(JOBS, jid);
+      if (!j) return;
+      var c = companyOf(j), cat = byId(job_categories, j.category_id), st = getModStatusPair(j.status);
+      var img = j.image_url && HG.resolveImageUrl ? HG.resolveImageUrl(j.image_url) : '';
+      var typeLbl = HG.typeLabel ? HG.typeLabel(j.job_type) : (j.job_type || '');
+      if (HG.trVal) typeLbl = HG.trVal('type', typeLbl);
+      var catName = cat ? (HG.trVal ? HG.trVal('cat', cat.name) : cat.name) : '';
+      var loc = j.location_text || (HG.locationName ? HG.locationName(j.location_id) : '');
+      var salary = j.salary_min || j.salary_max || j.salary_text ? HG.jobSalary(j) : tr('common.Negotiable', 'Thỏa thuận');
+      var acts;
+      if (j.status === 'pending') {
+        acts = '<button type="button" class="secondary-btn jp-reject" data-jp-act="rejected">' + I('x', 16) + ' ' + E(tr('adm.jp_btn_reject', 'Từ chối')) + '</button>' +
+          '<button type="button" class="primary-btn success" data-jp-act="approved">' + I('check', 16) + ' ' + E(tr('adm.jp_btn_approve', 'Duyệt tin')) + '</button>';
+      } else if (j.status === 'approved') {
+        acts = '<button type="button" class="secondary-btn" data-close>' + E(tr('common.close', 'Đóng')) + '</button>' +
+          '<button type="button" class="primary-btn danger" data-jp-act="locked">' + I('shield', 16) + ' ' + E(tr('adm.act_lock', 'Khóa')) + '</button>';
+      } else if (j.status === 'rejected' || j.status === 'locked') {
+        acts = '<button type="button" class="secondary-btn" data-close>' + E(tr('common.close', 'Đóng')) + '</button>' +
+          '<button type="button" class="primary-btn success" data-jp-act="approved">' + I('check', 16) + ' ' + E(tr('adm.act_reapprove', 'Duyệt lại')) + '</button>';
+      } else {
+        acts = '<button type="button" class="secondary-btn" data-close>' + E(tr('common.close', 'Đóng')) + '</button>';
+      }
+      HG.modal.open({
+        className: 'modal-job-preview',
+        dismissible: true,
+        labelledBy: 'jp-title',
+        html:
+          '<div class="jp-head">' + HG.avatar(c.company_name, c.logo_url, { tag: 'i', type: 'company', className: 'company-logo' }) +
+            '<div><span class="jp-kicker">' + E(tr('adm.jp_kicker', 'XEM TRƯỚC TIN TUYỂN DỤNG')) + ' · #' + j.id + '</span>' +
+            '<h2 id="jp-title">' + E(j.title || '') + '</h2>' +
+            '<p class="jp-sub">' + E(c.company_name) + (catName ? ' · ' + E(catName) : '') + ' · ' + E(tr('adm.jp_posted_on', 'Đăng ngày') + ' ' + HG.fmtDate(j.created_at)) +
+            ' <i class="status ' + st[1] + '">' + E(st[0]) + '</i></p></div></div>' +
+          ((j.status === 'rejected' || j.status === 'locked') && j.rejected_reason
+            ? '<p class="jp-reason">' + E(tr('stu.reason_prefix', 'Lý do: ' + j.rejected_reason, { reason: j.rejected_reason })) + '</p>' : '') +
+          (img ? '<img class="jp-img" src="' + E(img) + '" alt="" loading="lazy" onerror="this.remove()">' : '') +
+          '<div class="jp-grid">' +
+            jpField(tr('adm.jp_salary', 'Mức lương'), salary) +
+            jpField(tr('adm.jp_type', 'Hình thức'), typeLbl) +
+            jpField(tr('adm.jp_location', 'Địa điểm'), loc) +
+            jpField(tr('adm.jp_shift', 'Ca làm / Thời gian'), j.work_time) +
+            jpField(tr('adm.jp_quantity', 'Số lượng tuyển'), j.quantity ? String(j.quantity) : '') +
+            jpField(tr('adm.jp_deadline', 'Hạn nộp hồ sơ'), j.end_date ? HG.fmtDate(j.end_date) : '') +
+          '</div>' +
+          jpSection(tr('adm.jp_desc', 'Mô tả công việc'), j.description) +
+          jpSection(tr('adm.jp_reqs', 'Yêu cầu ứng viên'), j.requirements) +
+          jpSection(tr('adm.jp_benefits', 'Quyền lợi'), j.benefits) +
+          '<div class="modal-actions jp-actions">' + acts + '</div>',
+        onMount: function (api) {
+          api.box.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-jp-act]');
+            if (b) startModAction(jid, b.dataset.jpAct, b, true);   /* mở hộp xác nhận thay cho modal này */
+          });
+        }
+      });
+    }
+
+    /* Hộp thoại xác nhận Duyệt / Từ chối. Chỉ gọi API khi bấm "Xác nhận…"; Hủy từ modal xem trước -> mở lại xem trước. */
+    function confirmModeration(jid, act, fromPreview) {
+      var j = byId(JOBS, jid);
+      if (!j) return;
+      var isApprove = act === 'approved', done = false;
+      var title = j.title || ('#' + j.id);
+      var quick = [tr('adm.ask_rej_qr1', 'Thông tin mô tả chưa rõ ràng'), tr('adm.ask_rej_qr2', 'Mức lương không hợp lý / thiếu thông tin'), tr('adm.ask_rej_qr3', 'Nội dung vi phạm quy định đăng tin')];
+      HG.modal.open({
+        className: 'modal-confirm modal-reason modal-mod-confirm',
+        dismissible: true,
+        labelledBy: 'mc-title',
+        html:
+          '<div class="confirm-icon ' + (isApprove ? 'success' : 'danger') + '">' + I(isApprove ? 'check' : 'x', 28) + '</div>' +
+          '<h2 id="mc-title">' + E(isApprove ? tr('adm.mc_approve_title', 'Xác nhận duyệt tin tuyển dụng') : tr('adm.mc_reject_title', 'Xác nhận từ chối tin tuyển dụng')) + '</h2>' +
+          '<p>' + E(isApprove
+            ? tr('adm.mc_approve_msg', "Bạn có chắc chắn muốn phê duyệt tin tuyển dụng '" + title + "'? Sau khi duyệt, tin sẽ hiển thị công khai cho toàn bộ sinh viên.", { title: title })
+            : tr('adm.mc_reject_msg', "Bạn có chắc chắn muốn từ chối tin tuyển dụng '" + title + "'?", { title: title })) + '</p>' +
+          '<form data-form novalidate>' +
+            (isApprove ? '' :
+              '<label>' + E(tr('adm.mc_reason_lbl', 'Lý do từ chối (không bắt buộc)')) +
+              '<textarea name="reason" rows="3" maxlength="300" placeholder="' + E(tr('adm.ask_reason_ph', 'Nêu rõ lý do để nhà tuyển dụng chỉnh sửa lại tin…')) + '"></textarea></label>' +
+              '<div class="quick-reasons">' + quick.map(function (q) { return '<button type="button" data-qr="' + E(q) + '">' + E(q) + '</button>'; }).join('') + '</div>') +
+            '<p class="form-error" role="alert"></p>' +
+            '<div class="modal-actions"><button type="button" class="secondary-btn" data-cancel>' + E(tr('adm.mc_cancel', 'Hủy')) + '</button>' +
+            '<button type="submit" class="primary-btn ' + (isApprove ? 'success' : 'danger') + '" data-ok>' + E(isApprove ? tr('adm.mc_approve_btn', 'Xác nhận duyệt') : tr('adm.mc_reject_btn', 'Xác nhận từ chối')) + '</button></div>' +
+          '</form>',
+        onMount: function (api) {
+          var f = api.box.querySelector('form'), err = api.box.querySelector('.form-error'), ok = api.box.querySelector('[data-ok]');
+          api.box.querySelector('[data-cancel]').addEventListener('click', function () { api.close(false); });
+          api.box.addEventListener('click', function (e) { var q = e.target.closest('[data-qr]'); if (q && f.reason) { f.reason.value = q.dataset.qr; f.reason.focus(); } });
+          f.addEventListener('submit', function (e) {
+            e.preventDefault(); err.textContent = '';
+            var reason = f.reason ? f.reason.value.trim() : '';
+            if (!isApprove && !reason) reason = tr('adm.mc_reject_default', 'Tin tuyển dụng chưa đáp ứng tiêu chí đăng tin của HourGlass.');
+            HG.busyAsync(ok, function () { return HG.setJobStatus(jid, act, isApprove ? undefined : reason); }).then(function (res) {
+              if (res && res.busy) return;
+              if (!res || !res.ok) { err.textContent = (res && res.error) || tr('adm.toast_mod_err', 'Không cập nhật được tin, vui lòng thử lại.'); return; }
+              done = true;
+              api.close(true);
+              drawModeration(); renderAdminAllJobs(); updateAdminStats();
+              showToast(isApprove
+                ? tr('adm.toast_mod_approved', 'Đã phê duyệt tin "' + j.title + '".', { title: j.title })
+                : tr('adm.toast_mod_rejected', 'Đã từ chối tin và gửi lý do cho nhà tuyển dụng.'));
+            });
+          });
+        },
+        onClose: function () { if (!done && fromPreview) setTimeout(function () { openJobPreview(jid); }, 0); }
+      });
+    }
+
+    /* Khóa tin (tin đã duyệt): giữ luồng cũ – bắt buộc nhập lý do */
+    function lockWithReason(jid, b) {
+      var job = byId(JOBS, jid);
+      if (!job) return;
+      HG.askReason({
+        title: tr('adm.ask_lock_title', 'Khóa tin tuyển dụng'),
+        subtitle: '<strong>' + E(job.title) + '</strong> · ' + E(companyOf(job).company_name),
+        label: tr('adm.ask_lock_lbl', 'Lý do khóa tin'),
+        placeholder: tr('adm.ask_reason_ph', 'Nêu rõ lý do để nhà tuyển dụng chỉnh sửa lại tin…'),
+        quick: [tr('adm.ask_lock_qr1', 'Có báo cáo vi phạm từ người dùng'), tr('adm.ask_lock_qr2', 'Thông tin tuyển dụng không chính xác'), tr('adm.ask_lock_qr3', 'Nghi ngờ lừa đảo / thu phí ứng viên')],
+        confirmText: tr('adm.ask_lock_btn', 'Khóa tin'), danger: true
+      }).then(function (reason) {
+        if (!reason) return;
+        var target = b && document.contains(b) ? b : null;
+        HG.busyAsync(target, function () { return HG.setJobStatus(jid, 'locked', reason); }).then(function (res) {
+          if (res && res.busy) return;
+          drawModeration(); renderAdminAllJobs(); updateAdminStats();
+          if (!res || !res.ok) { showToast((res && res.error) || tr('adm.toast_mod_err', 'Không cập nhật được tin, vui lòng thử lại.'), 'error'); return; }
+          showToast(tr('adm.toast_mod_locked', 'Đã khóa tin "' + job.title + '".', { title: job.title }));
+        });
+      });
+    }
+
+    function startModAction(jid, act, b, fromPreview) {
+      if (act === 'approved' || act === 'rejected') confirmModeration(jid, act, fromPreview);
+      else if (act === 'locked') lockWithReason(jid, b);
     }
 
     var drawModeration = function () {
@@ -2878,7 +3504,7 @@
         mod.innerHTML = sorted.length ? sorted.slice(0, 5).map(function (j) {
           var c = companyOf(j), cat = byId(job_categories, j.category_id), st = getModStatusPair(j.status);
           return '<div class="table-row"><span class="company-cell">' + HG.avatar(c.company_name, c.logo_url, { tag: 'i', type: 'company', className: 'company-logo' }) + '' +
-            '<span><b>' + E(j.title) + '</b><small>' + E(c.company_name) + '</small></span></span>' +
+            '<span><b class="jp-open" data-preview-job="' + j.id + '" role="button" tabindex="0">' + E(j.title) + '</b><small>' + E(c.company_name) + '</small></span></span>' +
             '<span>' + HG.fmtDate(j.created_at) + '</span><span>' + E(cat ? cat.name : '') + '</span>' +
             '<span><i class="status ' + st[1] + '">' + E(st[0]) + '</i></span>' +
             '<span class="table-actions">' + modButtons(j, false) + '</span></div>';
@@ -2903,7 +3529,7 @@
             var c = companyOf(j), cat = byId(job_categories, j.category_id), st = getModStatusPair(j.status);
             var reason = (j.status === 'rejected' || j.status === 'locked') && j.rejected_reason ? '<small class="reason-line">' + E(tr('stu.reason_prefix', 'Lý do: ' + j.rejected_reason, { reason: j.rejected_reason })) + '</small>' : '';
             return '<div class="table-row"><span class="company-cell">' + HG.avatar(c.company_name, c.logo_url, { tag: 'i', type: 'company', className: 'company-logo' }) + '' +
-              '<span><b>' + E(j.title) + '</b><small>' + E(c.company_name) + '</small>' + reason + '</span></span>' +
+              '<span><b class="jp-open" data-preview-job="' + j.id + '" role="button" tabindex="0">' + E(j.title) + '</b><small>' + E(c.company_name) + '</small>' + reason + '</span></span>' +
               '<span>' + HG.fmtDate(j.created_at) + '</span><span>' + E(cat ? cat.name : '') + '</span>' +
               '<span>' + E(HG.jobSalary(j)) + '</span>' +
               '<span><i class="status ' + st[1] + '">' + E(st[0]) + '</i></span>' +
@@ -2913,36 +3539,22 @@
       }
     };
 
-    /* Duyệt / Từ chối / Khóa: từ chối & khóa bắt buộc nhập lý do */
+    /* Xem trước tin: nút "Xem chi tiết" hoặc bấm tiêu đề (chuột / Enter) */
+    document.addEventListener('click', function (e) {
+      var p = e.target.closest('[data-preview-job]');
+      if (p) { e.preventDefault(); openJobPreview(Number(p.dataset.previewJob)); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.jp-open[data-preview-job]')) { e.preventDefault(); openJobPreview(Number(e.target.dataset.previewJob)); }
+    });
+
+    /* Duyệt / Từ chối: luôn qua hộp thoại xác nhận (confirmModeration); Khóa: bắt buộc nhập lý do */
     document.addEventListener('click', function (e) {
       var b = e.target.closest('[data-act]');
       if (!b) return;
       var jid = Number(b.dataset.id), act = b.dataset.act, job = byId(JOBS, jid);
       if (!job) return;
-      /* Chờ Database xác nhận rồi mới vẽ lại & báo thành công; lỗi -> giữ nguyên trạng thái cũ và báo lý do */
-      var finish = function (reason) {
-        HG.busyAsync(b, function () { return HG.setJobStatus(jid, act, reason); }).then(function (res) {
-          if (res && res.busy) return;
-          drawModeration(); renderAdminAllJobs(); updateAdminStats();
-          if (!res || !res.ok) { showToast((res && res.error) || tr('adm.toast_mod_err', 'Không cập nhật được tin, vui lòng thử lại.'), 'error'); return; }
-          showToast({
-            approved: tr('adm.toast_mod_approved', 'Đã phê duyệt tin "' + job.title + '".', { title: job.title }),
-            rejected: tr('adm.toast_mod_rejected', 'Đã từ chối tin và gửi lý do cho nhà tuyển dụng.'),
-            locked: tr('adm.toast_mod_locked', 'Đã khóa tin "' + job.title + '".', { title: job.title })
-          }[act]);
-        });
-      };
-      if (act === 'approved') { finish(); return; }
-      HG.askReason({
-        title: act === 'locked' ? tr('adm.ask_lock_title', 'Khóa tin tuyển dụng') : tr('adm.ask_rej_title', 'Từ chối tin tuyển dụng'),
-        subtitle: '<strong>' + E(job.title) + '</strong> · ' + E(companyOf(job).company_name),
-        label: act === 'locked' ? tr('adm.ask_lock_lbl', 'Lý do khóa tin') : tr('adm.ask_rej_lbl', 'Lý do từ chối'),
-        placeholder: tr('adm.ask_reason_ph', 'Nêu rõ lý do để nhà tuyển dụng chỉnh sửa lại tin…'),
-        quick: act === 'locked'
-          ? [tr('adm.ask_lock_qr1', 'Có báo cáo vi phạm từ người dùng'), tr('adm.ask_lock_qr2', 'Thông tin tuyển dụng không chính xác'), tr('adm.ask_lock_qr3', 'Nghi ngờ lừa đảo / thu phí ứng viên')]
-          : [tr('adm.ask_rej_qr1', 'Thông tin mô tả chưa rõ ràng'), tr('adm.ask_rej_qr2', 'Mức lương không hợp lý / thiếu thông tin'), tr('adm.ask_rej_qr3', 'Nội dung vi phạm quy định đăng tin')],
-        confirmText: act === 'locked' ? tr('adm.ask_lock_btn', 'Khóa tin') : tr('adm.ask_rej_btn', 'Từ chối tin'), danger: true
-      }).then(function (reason) { if (reason) finish(reason); });
+      startModAction(jid, act, b, false);
     });
 
     var modFilterTabs = $('admin-mod-filter-tabs');
@@ -3250,6 +3862,53 @@
     }
     renderAdminReports();
 
+    /* Đánh giá uy tín gần đây – Admin xóa đánh giá không hợp lệ (spam, xúc phạm, sai sự thật) */
+    var revTableEl = $('admin-reviews-table');
+    function userNameOf(uid) { var u = byId(users, uid); return u ? u.full_name : tr('adm.rep_user_fallback', 'Người dùng #' + uid, { id: uid }); }
+    function renderAdminReviews() {
+      if (!revTableEl) return;
+      var list = (HG.reviews ? HG.reviews() : []).slice();
+      var q = globalSearchQuery;
+      if (q) list = list.filter(function (r) { return matchText(r.comment || '', q) || matchText(userNameOf(r.reviewer_id), q) || matchText(userNameOf(r.target_id), q); });
+      list.sort(function (a, b) { return String(b.created_at || '').localeCompare(String(a.created_at || '')) || b.id - a.id; });
+      if (!list.length) {
+        revTableEl.innerHTML = HG.empty('check', tr('adm.rev_empty_title', 'Chưa có đánh giá nào'), tr('adm.rev_empty_desc', 'Đánh giá giữa sinh viên và nhà tuyển dụng sẽ hiển thị tại đây.'));
+        return;
+      }
+      revTableEl.innerHTML = list.slice(0, 50).map(function (r) {
+        var job = r.job_id ? byId(jobs, r.job_id) : null;
+        var stars = Math.max(0, Math.min(5, Number(r.rating) || 0));
+        return '<div class="table-row rep-grid">' +
+          '<span><b>' + E(userNameOf(r.reviewer_id)) + '</b><small>#' + r.id + (job ? ' · ' + E(job.title) : '') + '</small></span>' +
+          '<span>' + (r.comment ? E(r.comment) : '<em style="color:#889;">' + E(tr('adm.rev_no_comment', '(Không có nhận xét)')) + '</em>') + '</span>' +
+          '<span>' + E(userNameOf(r.target_id)) + '</span>' +
+          '<span>' + HG.fmtDate(r.created_at) + '</span>' +
+          '<span><i class="admin-badge-active" title="' + stars + '/5">' + '★'.repeat(stars) + '</i></span>' +
+          '<span class="table-actions"><button type="button" class="cv-action-btn danger" data-del-review="' + r.id + '">' + I('trash', 14) + ' ' + E(tr('adm.btn_del_review', 'Xóa')) + '</button></span>' +
+        '</div>';
+      }).join('');
+    }
+    renderAdminReviews();
+    if (revTableEl) revTableEl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-del-review]'); if (!b) return;
+      var rid = Number(b.dataset.delReview);
+      var rv = (HG.reviews ? HG.reviews() : []).filter(function (x) { return x.id === rid; })[0];
+      if (!rv) return;
+      HG.confirm({
+        title: tr('adm.rev_del_title', 'Xóa đánh giá #' + rid + '?', { id: rid }),
+        message: tr('adm.rev_del_msg', 'Đánh giá ' + rv.rating + '★ của ' + userNameOf(rv.reviewer_id) + ' dành cho ' + userNameOf(rv.target_id) + ' sẽ bị xóa vĩnh viễn và điểm uy tín được tính lại.', { rating: rv.rating, from: userNameOf(rv.reviewer_id), to: userNameOf(rv.target_id) }),
+        confirmText: tr('adm.btn_del_review', 'Xóa'), danger: true, icon: 'trash'
+      }).then(function (ok) {
+        if (!ok) return;
+        HG.busyAsync(b, function () { return HG.deleteReview(rid); }).then(function (res) {
+          if (res && res.busy) return;
+          renderAdminReviews();
+          if (!res || !res.ok) { showToast((res && res.error) || tr('adm.rev_del_err', 'Không xóa được đánh giá.'), 'error'); return; }
+          showToast(tr('adm.rev_deleted', 'Đã xóa đánh giá và cập nhật điểm uy tín.'));
+        });
+      });
+    });
+
     function openProcessReportModal(r) {
       var isJob = r.report_type === 'job';
       var RTYPE = getRtypeMap();
@@ -3323,6 +3982,7 @@
         renderAdminAllJobs();
       } else if (currentActiveTab === 4) {
         renderAdminReports();
+        renderAdminReviews();
       } else if (currentActiveTab === 5) {
         drawModeration();
       }
@@ -3335,6 +3995,7 @@
       renderAdminEmployers();
       renderAdminAllJobs();
       renderAdminReports();
+      renderAdminReviews();
       renderAdminActivity();
     }
     document.addEventListener('hg:synced', refreshAdminAll);

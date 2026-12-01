@@ -45,8 +45,29 @@
     if (relatedEl) HG.renderJobs(relatedEl, (window.HG_JOBS || []).slice(0, 3));
   }
 
+  /* Tin chưa duyệt / bị từ chối / bị khóa KHÔNG hiển thị công khai (trước đây ai biết id cũng xem được).
+     Ngoại lệ giống Backend: Admin, nhà tuyển dụng chủ tin, sinh viên đã ứng tuyển hoặc đã lưu tin đó. */
+  function canViewRaw(raw) {
+    var st = String(raw.status || '').toLowerCase();
+    if (st === 'approved' || st === 'expired') return true;
+    var u = HG.user();
+    if (!u) return false;
+    if (u.role === 'admin') return true;
+    if (u.role === 'employer') {
+      var ep = employer_profiles.find(function (e) { return e.user_id === u.id; });
+      return !!ep && (raw.employer_id === ep.id || raw.recruiter_id === ep.id);
+    }
+    if (u.role === 'student') {
+      var sid = HG.studentId(u);
+      return applications.some(function (a) { return a.student_id === sid && a.job_id === raw.id; }) ||
+        job_saves.some(function (s) { return s.student_id === sid && s.job_id === raw.id; });
+    }
+    return false;
+  }
+
   function renderJobDetail() {
     var raw = id ? jobs.find(function (j) { return j && j.id === id; }) : null;
+    if (raw && !canViewRaw(raw)) raw = null;
     if (!raw) {
       /* Chưa đồng bộ xong lần đầu: chờ dữ liệu thật rồi mới kết luận "không tìm thấy" */
       if (HG.syncState !== 'pending') showNotFound();

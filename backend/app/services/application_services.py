@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -22,7 +22,7 @@ from app.schemas.applications import (
     ApplicationStatusLogOutSchema,
 )
 
-from app.core.paths import UPLOAD_DIR  # backend/uploads (đường dẫn tuyệt đối)  # noqa: E402
+from app.core.paths import UPLOAD_DIR, normalize_upload_url  # backend/uploads (đường dẫn tuyệt đối)  # noqa: E402
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 ALLOWED_CV_EXTENSIONS = {".pdf", ".doc", ".docx"}
@@ -63,7 +63,7 @@ async def save_cv_file(cv_file: UploadFile) -> tuple[str, str, CVFileTypeEnum]:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     safe_filename = f"cv_{uuid4().hex}{ext}"
     (UPLOAD_DIR / safe_filename).write_bytes(content)
-    return original_name, f"/uploads/{safe_filename}", _infer_cv_file_type(ext)
+    return original_name, normalize_upload_url(f"/uploads/{safe_filename}"), _infer_cv_file_type(ext)
 
 
 def _get_student_profile_or_404(
@@ -141,7 +141,7 @@ def serialize_application(app: Application) -> ApplicationOutSchema:
         student_id=app.student_id,
         job_id=app.job_id,
         cv_id=app.cv_id,
-        cv_url=app.cv.file_url if app.cv else None,
+        cv_url=normalize_upload_url(app.cv.file_url) if app.cv else None,
         status_id=app.status_id,
         status_name=status_name,
         cover_letter=app.cover_letter,
@@ -276,7 +276,9 @@ def create_application(
     now = datetime.now()
     resolved_cv_id = cv_id
     if resolved_cv_id is None and cv_url:
-        file_url = cv_url.strip()
+        # Chuẩn hóa: "uploads\cv.pdf" / "C:\...\uploads\cv.pdf" / "http://127.0.0.1:8000/uploads/cv.pdf"
+        # -> "/uploads/cv.pdf" (dấu "/" và khớp thư mục static /uploads)
+        file_url = normalize_upload_url(cv_url) or cv_url.strip()
         file_name = cv_file_name or Path(file_url.split("?", 1)[0]).name or "cv.pdf"
         file_type = cv_file_type or _infer_cv_file_type(file_name)
         new_cv = CV(
@@ -455,7 +457,9 @@ def update_application_status(
     app.status = AppStatusEnum(new_status.value)
     app.updated_at = datetime.now()
     if new_status != ApplicationStatusNameEnum.SUBMITTED:
-        app.reviewed_at = datetime.now(timezone.utc)
+        # Giờ ĐỊA PHƯƠNG như mọi cột thời gian khác (created_at, changed_at…). Trước đây lưu giờ UTC
+        # (SQLite bỏ phần múi giờ) -> mốc "NTD xử lý hồ sơ" bị lùi 7 tiếng so với giờ Việt Nam.
+        app.reviewed_at = datetime.now()
 
     db.add(
         ApplicationStatusLog(

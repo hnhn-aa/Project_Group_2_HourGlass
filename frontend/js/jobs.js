@@ -38,7 +38,8 @@
   var qParam = (params.get('q') || params.get('query') || '').trim();
   var locParam = (params.get('location') || params.get('area') || '').trim();
   var sortParam = params.get('sort') || '';
-  var catParam = params.get('cat') || '';
+  /* ?category=<tên hoặc id danh mục> (chuẩn mới, dùng ở index.html / categories.html) – vẫn nhận ?cat= cũ */
+  var catParam = (params.get('category') || params.get('cat') || '').trim();
   var shiftParam = params.get('shift') || '';
 
   if (qParam && term) {
@@ -72,13 +73,60 @@
 
   if (sortParam && sortSelect) sortSelect.value = sortParam;
 
-  if (catParam) {
-    checks.forEach(function (c) {
-      if (c.dataset.filter === 'cat' && (c.value.toLowerCase().indexOf(catParam.toLowerCase()) !== -1 || (HG.matchText && HG.matchText(c.value, catParam)))) {
-        c.checked = true;
-      }
-    });
+  /* ── Danh mục: checkbox lấy theo bảng job_categories của Backend ──
+     jobs.html chỉ có sẵn vài ô danh mục; danh mục khác (VD "Gia sư", danh mục Admin mới tạo) trước đây
+     không có ô nào khớp -> ?cat=... bị bỏ qua và trang hiện TOÀN BỘ tin. Nay nhân bản đúng mẫu ô có sẵn. */
+  var foldCat = function (v) {
+    return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim();
+  };
+  function hasLocaleKey(k) {
+    var L = window.HG_LOCALES || {};
+    return Object.keys(L).some(function (lang) { return L[lang] && L[lang][k] != null; });
   }
+  function catBoxes() { return checks.filter(function (c) { return c.dataset.filter === 'cat'; }); }
+  function findCatBox(name) {
+    var f = foldCat(name);
+    return catBoxes().filter(function (c) { return foldCat(c.value) === f; })[0] || null;
+  }
+  function addCatBox(name) {
+    var tpl = catBoxes()[0];
+    if (!tpl || !name) return null;
+    var row = tpl.closest('label') || tpl.parentNode, clone = row.cloneNode(true);
+    var inp = clone.querySelector('input[data-filter="cat"]');
+    inp.value = name; inp.checked = false;
+    var lbl = clone.querySelector('.chk-lbl');
+    if (lbl) {
+      var key = 'cat.' + name;
+      if (hasLocaleKey(key)) { lbl.setAttribute('data-i18n', key); lbl.textContent = typeof window.t === 'function' ? window.t(key) : name; }
+      else { lbl.removeAttribute('data-i18n'); lbl.textContent = name; }   /* không có bản dịch -> không hiện key thô */
+    }
+    var cnt = clone.querySelector('[data-count]'); if (cnt) cnt.textContent = '';
+    var lastRow = catBoxes().slice(-1)[0];
+    (lastRow.closest('label') || lastRow.parentNode).insertAdjacentElement('afterend', clone);
+    checks.push(inp);
+    inp.addEventListener('change', function () { currentPage = 1; render(); });
+    return inp;
+  }
+  function ensureDbCategories() {
+    if (typeof job_categories === 'undefined' || !Array.isArray(job_categories)) return;
+    job_categories.forEach(function (c) { if (c && c.name && !findCatBox(c.name)) addCatBox(c.name); });
+  }
+  var catApplied = false;
+  function applyCategoryParam() {
+    if (!catParam || catApplied) return;
+    var name = catParam;
+    if (/^\d+$/.test(catParam)) {   /* ?category=<id> -> tên danh mục */
+      var byId = (typeof job_categories !== 'undefined' ? job_categories : []).filter(function (c) { return c && String(c.id) === catParam; })[0];
+      if (!byId) return;            /* chưa có dữ liệu danh mục -> chờ đồng bộ rồi áp lại */
+      name = byId.name;
+    }
+    var box = findCatBox(name) || addCatBox(name);
+    if (!box) return;
+    catBoxes().forEach(function (c) { c.checked = c === box; });
+    catApplied = true;
+  }
+  ensureDbCategories();
+  applyCategoryParam();
 
   var shiftFilter = 'all';
   var qTabs = document.querySelectorAll('#jobs-quick-tabs .jqt-btn');
@@ -117,7 +165,7 @@
     checks.forEach(function (c) {
       var k = c.dataset.filter, v = c.value;
       var n = all.filter(function (j) {
-        if (k === 'cat') return j.tags.indexOf(v) !== -1 || (HG.matchText && HG.matchText(j.tags.join(' '), v));
+        if (k === 'cat') return HG.jobInCategory(j, v);
         if (k === 'type') return j.type === v;
         if (k === 'area') return (HG.matchText && HG.matchText(j.location, v)) || j.location.toLowerCase().indexOf(v.toLowerCase()) !== -1;
         return matchShift(j, v);
@@ -182,9 +230,7 @@
       var matchRemote = !remote || !remote.checked || /xa|remote/i.test(j.location + ' ' + (j.raw ? j.raw.work_time : ''));
 
       // 5. Danh mục checkbox
-      var matchCat = !cats.length || cats.some(function (c) {
-        return j.tags.indexOf(c) !== -1 || match(j.tags.join(' '), c) || (j.raw && j.raw.category && match(j.raw.category.name, c));
-      });
+      var matchCat = !cats.length || cats.some(function (c) { return HG.jobInCategory(j, c); });
 
       // 6. Hình thức làm việc
       var matchType = !types.length || types.indexOf(j.type) !== -1;
@@ -307,6 +353,8 @@
   /* Tự động cập nhật danh sách khi adapter.js đồng bộ hoặc gọi trực tiếp qua api.js */
   document.addEventListener('hg:synced', function () {
     all = window.HG_JOBS || [];
+    ensureDbCategories();
+    applyCategoryParam();
     updateCounts();
     render();
   });

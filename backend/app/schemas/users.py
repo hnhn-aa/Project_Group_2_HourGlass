@@ -4,6 +4,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.paths import normalize_upload_url
 from app.core.skills import load_skills, normalize_skills
 from app.models.user import RoleEnum, UserStatusEnum
 
@@ -105,6 +106,12 @@ class StudentProfileUpdate(BaseModel):
     address: Optional[str] = None
     date_of_birth: Optional[date] = None
     avatar_url: Optional[str] = None
+
+    @field_validator("avatar_url", mode="before")
+    @classmethod
+    def _normalize_avatar_url_1(cls, v):
+        # "uploads\avatars\x.png" / "http://127.0.0.1:8000/uploads/..." -> "/uploads/..." (Frontend ghép API_BASE_URL)
+        return normalize_upload_url(v) if isinstance(v, str) and v.strip() else v
     skills: Optional[list[str]] = Field(
         default=None,
         description="Kỹ năng & Thế mạnh (mảng chuỗi, tối đa 20 mục, mỗi mục ≤ 40 ký tự)",
@@ -128,6 +135,12 @@ class StudentProfileResponse(BaseModel):
     address: Optional[str] = None
     date_of_birth: Optional[date] = None
     avatar_url: Optional[str] = None
+
+    @field_validator("avatar_url", mode="before")
+    @classmethod
+    def _normalize_avatar_url_2(cls, v):
+        # "uploads\avatars\x.png" / "http://127.0.0.1:8000/uploads/..." -> "/uploads/..." (Frontend ghép API_BASE_URL)
+        return normalize_upload_url(v) if isinstance(v, str) and v.strip() else v
     skills: Optional[list[str]] = None  # null = chưa từng lưu kỹ năng
     full_name: Optional[str] = None
     email: Optional[str] = None
@@ -151,6 +164,12 @@ class EmployerProfileUpdate(BaseModel):
     description: Optional[str] = None
     logo_url: Optional[str] = None
 
+    @field_validator("logo_url", mode="before")
+    @classmethod
+    def _normalize_logo_url_3(cls, v):
+        # "uploads\avatars\x.png" / "http://127.0.0.1:8000/uploads/..." -> "/uploads/..." (Frontend ghép API_BASE_URL)
+        return normalize_upload_url(v) if isinstance(v, str) and v.strip() else v
+
 
 class EmployerProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -164,6 +183,12 @@ class EmployerProfileResponse(BaseModel):
     industry: Optional[str] = None
     description: Optional[str] = None
     logo_url: Optional[str] = None
+
+    @field_validator("logo_url", mode="before")
+    @classmethod
+    def _normalize_logo_url_4(cls, v):
+        # "uploads\avatars\x.png" / "http://127.0.0.1:8000/uploads/..." -> "/uploads/..." (Frontend ghép API_BASE_URL)
+        return normalize_upload_url(v) if isinstance(v, str) and v.strip() else v
     verified: bool
 
 

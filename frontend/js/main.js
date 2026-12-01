@@ -192,14 +192,19 @@ var reports = window.reports = [];
     meta = meta || {};
     var a = HG.applications().find(function (x) { return x.id === appId; }); if (!a) return false;
     var patches = read('hg_app_patches', {});
-    var patch = { status_id: statusId, status_reason: meta.reason || '', interview_at: meta.interview_at || a.interview_at || '', reviewed_at: HG.now(), updated_at: HG.now() };
+    var patch = { status_id: statusId, status_reason: meta.reason || '', interview_at: meta.interview_at || a.interview_at || '', interview_location: meta.interview_at ? (meta.interview_location || '') : (a.interview_location || ''), interview_end_at: meta.interview_at ? (meta.interview_end ? String(meta.interview_at).slice(0, 11) + meta.interview_end : '') : (a.interview_end_at || ''), reviewed_at: HG.now(), updated_at: HG.now() };
     patches[appId] = Object.assign(patches[appId] || {}, patch); write('hg_app_patches', patches); Object.assign(a, patch);
     var info = jobAndOwner(a.job_id);
     if (statusId === 6) { if (info.uid && HG.notify) HG.notify(info.uid, 'Ứng viên đã rút đơn ứng tuyển vị trí "' + info.job.title + '".', { link: 'employer.html?tab=4', kind: 'app' }); }
     else if (APP_MSG[statusId] && HG.notify) {
       var sUid = userIdOfStudent(a.student_id), txt = APP_MSG[statusId](info.job.title, info.company);
       if (statusId === 5 && meta.reason) txt += ' Lý do: ' + meta.reason;
-      if (statusId === 3 && meta.interview_at) txt += ' Lịch hẹn: ' + meta.interview_at.replace('T', ' ') + '.';
+      if (statusId === 3 && meta.interview_at) {
+        var whenTxt = typeof HG.fmtInterviewAt === 'function'
+          ? HG.fmtInterviewAt(meta.interview_at, meta.interview_end ? String(meta.interview_at).slice(0, 11) + meta.interview_end : '')
+          : meta.interview_at.replace('T', ' ');
+        txt += ' Lịch hẹn: ' + whenTxt + (meta.interview_location ? ' – ' + meta.interview_location : '') + '.';
+      }
       if (sUid) HG.notify(sUid, txt, { link: 'student.html?tab=4', kind: 'app' });
     }
     return true;

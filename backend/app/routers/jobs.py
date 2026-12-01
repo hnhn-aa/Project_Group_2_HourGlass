@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.paths import JOB_UPLOAD_DIR
 from app.db.database import get_db
 from app.dependencies.middleware import (
+    get_tolerant_user,
     get_admin_user,
     get_employer_user,
     get_optional_user,
@@ -33,6 +34,7 @@ from app.schemas.jobs import (
     PaginatedJobs,
 )
 from app.services.job_services import (
+    get_visible_job_or_404,
     approve_job,
     create_category,
     create_job,
@@ -207,9 +209,13 @@ def reject_job_post(
     response_model=JobResponse,
     tags=["Jobs – Tìm kiếm & Quản lý"],
 )
-def get_job_detail_v2(job_id: int, db: Session = Depends(get_db)):
-    """Khách & Sinh viên: Xem chi tiết công việc."""
-    return get_job_by_id(job_id, db)
+def get_job_detail_v2(
+    job_id: int,
+    db: Session = Depends(get_db),
+    viewer: User | None = Depends(get_tolerant_user),
+):
+    """Khách & Sinh viên: Xem chi tiết công việc (chỉ tin đã duyệt; Admin / chủ tin xem được mọi trạng thái)."""
+    return get_visible_job_or_404(db, job_id, viewer)
 
 
 # ═══════════════════════ JOBS & CATALOGS (Tích hợp từ Nhánh A: /api/...) ═════
@@ -452,7 +458,26 @@ def get_jobs_api(
     job_type: JobTypeEnum | None = Query(default=None),
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=200),
+    viewer: User | None = Depends(get_tolerant_user),
 ):
+    # Danh sách công khai CHỈ gồm tin đã duyệt. Lọc trạng thái khác (pending/rejected/closed/all):
+    # Admin xem tất cả; Nhà tuyển dụng chỉ thấy tin của mình; còn lại 403 (trước đây ai cũng xem được).
+    wanted_status = (status_filter or "").strip().lower()
+    if wanted_status not in {e.value for e in JobStatusEnum} | {"all"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Trạng thái tin tuyển dụng phải là pending, approved, rejected, closed hoặc all",
+        )
+    if wanted_status != JobStatusEnum.APPROVED.value:
+        if viewer is None or viewer.role not in (RoleEnum.ADMIN, RoleEnum.EMPLOYER, RoleEnum.RECRUITER):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Chỉ Quản trị viên hoặc nhà tuyển dụng (tin của chính mình) mới xem được tin chưa duyệt",
+            )
+        if viewer.role != RoleEnum.ADMIN:
+            from app.services.job_services import get_or_create_employer_profile
+
+            recruiter_id = get_or_create_employer_profile(db, viewer).id
     total, jobs = get_jobs_v1(
         db,
         status_filter=status_filter,
@@ -500,8 +525,13 @@ def get_latest_jobs_api(
     tags=["Jobs"],
     summary="Xem chi tiết một tin tuyển dụng",
 )
-def get_job_detail_api(job_id: int, db: DbSession):
-    job = get_job_by_id(db, job_id)
+def get_job_detail_api(
+    job_id: int,
+    db: DbSession,
+    viewer: User | None = Depends(get_tolerant_user),
+):
+    # Tin chưa duyệt / bị từ chối / bị khóa -> 404 với khách (Admin & chủ tin vẫn xem được)
+    job = get_visible_job_or_404(db, job_id, viewer)
     return {"success": True, "job": JobOutSchema.model_validate(job)}
 
 

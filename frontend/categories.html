@@ -189,16 +189,10 @@
   var tabs = document.querySelectorAll('.cat-tab-btn');
   var activeGroup = 'all';
 
+  /* Số tin THẬT (đã duyệt, còn hạn) thuộc danh mục – cùng quy tắc lọc với jobs.html.
+     Trước đây danh mục chưa có tin vẫn hiện số giả 3/2 và đếm cả tin chỉ nhắc tên danh mục trong mô tả. */
   function countJobs(cat) {
-    var count = allJobs.filter(function(j) {
-      return j.tags[0] === cat.filterName ||
-        (cat.filterName === 'Phục vụ' && j.tags[0] === 'Phục vụ') ||
-        (cat.filterName === 'Bán hàng' && j.tags[0] === 'Bán hàng') ||
-        (cat.filterName === 'Marketing' && j.tags[0] === 'Marketing') ||
-        (cat.filterName === 'Công nghệ thông tin' && j.tags[0] === 'Công nghệ thông tin') ||
-        (j.title + ' ' + j.desc).toLowerCase().indexOf(cat.filterName.toLowerCase()) !== -1;
-    }).length;
-    return count > 0 ? count : (cat.id <= 4 ? 3 : 2);
+    return allJobs.filter(function (j) { return HG.jobInCategory(j, cat.filterName); }).length;
   }
 
   function tr(k, fb, p) { return typeof window.t === 'function' ? window.t(k, p) : fb; }
@@ -237,7 +231,7 @@
     grid.innerHTML = filtered.map(function(c) {
       var n = countJobs(c);
       var tagsHtml = catTags(c).map(function(t) { return '<span class="cat-tag">' + HG.esc(t) + '</span>'; }).join('');
-      var linkTarget = 'jobs.html?cat=' + encodeURIComponent(c.filterName);
+      var linkTarget = 'jobs.html?category=' + encodeURIComponent(c.filterName);
 
       return '<a class="cat-card-rich" href="' + linkTarget + '">' +
         '<div class="cat-card-header">' +
@@ -266,7 +260,7 @@
     hotSec.innerHTML = top3.map(function(c) {
       var n = countJobs(c);
       var urgentTxt = tr('common.urgent_jobs_count', n + ' việc làm tuyển gấp', { count: n });
-      return '<a class="hot-cat-item" href="jobs.html?cat=' + encodeURIComponent(c.filterName) + '">' +
+      return '<a class="hot-cat-item" href="jobs.html?category=' + encodeURIComponent(c.filterName) + '">' +
         '<span class="' + c.badgeClass + '">' + HG.icon(c.icon, 22) + '</span>' +
         '<div>' +
           '<strong>' + HG.esc(catName(c)) + '</strong>' +
@@ -289,6 +283,8 @@
 
   renderGrid();
   renderHotCats();
+  /* Dữ liệu tin thật về từ Backend (/api/bootstrap) -> cập nhật số việc làm trên từng danh mục */
+  document.addEventListener('hg:synced', function () { allJobs = window.HG_JOBS || []; renderGrid(); renderHotCats(); });
   window.addEventListener('languageChanged', function () {
     renderGrid();
     renderHotCats();

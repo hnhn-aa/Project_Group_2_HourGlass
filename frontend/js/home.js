@@ -17,12 +17,11 @@
   function renderCats() {
     if (!cats) return;
     cats.innerHTML = HOME_CATS.map(function (c, i) {
-      var n = all.filter(function (j) {
-        return (j.tags[0] === c.name) || (j.title + ' ' + (j.desc || '')).toLowerCase().indexOf(c.name.toLowerCase()) !== -1;
-      }).length;
+      /* Đếm đúng theo danh mục của tin (cùng quy tắc lọc ở jobs.html) */
+      var n = all.filter(function (j) { return HG.jobInCategory(j, c.name); }).length;
       var countLabel = tr('common.jobs_count', n + ' việc làm', { count: n });
       var catLabel = HG.trVal ? HG.trVal('cat', c.label) : c.label;
-      return '<a class="category-card" href="jobs.html?cat=' + encodeURIComponent(c.name) + '"><span class="cat-icon c' + (i % 6) + '">' + HG.icon(icons[i % 6]) + '</span>' +
+      return '<a class="category-card" href="jobs.html?category=' + encodeURIComponent(c.name) + '"><span class="cat-icon c' + (i % 6) + '">' + HG.icon(icons[i % 6]) + '</span>' +
         '<span><strong>' + HG.esc(catLabel) + '</strong><small>' + HG.esc(countLabel) + '</small></span>' + HG.icon('chevron', 18) + '</a>';
     }).join('');
   }

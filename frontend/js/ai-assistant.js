@@ -162,6 +162,8 @@
     var token = accessToken();
     if (token) headers.Authorization = 'Bearer ' + token;
     if (body) headers['Content-Type'] = 'application/json';
+    /* Backend qua tunnel ngrok: bỏ trang cảnh báo HTML (giống api.js) */
+    if (/^https?:\/\/[^/]*ngrok(-free)?\.(app|io|dev)(\/|:|$)/i.test(apiBase())) headers['ngrok-skip-browser-warning'] = 'true';
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timedOut = false;
     var timer = ctrl ? setTimeout(function () { timedOut = true; ctrl.abort(); }, REQUEST_TIMEOUT_MS) : null;

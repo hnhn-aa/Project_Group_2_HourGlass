@@ -20,48 +20,13 @@
       "permanent": false
     },
     {
-      "source": "/jobs",
-      "destination": "/jobs.html",
-      "permanent": false
-    },
-    {
       "source": "/jobs/:id(\\d+)",
       "destination": "/job-detail.html?id=:id",
       "permanent": false
     },
     {
-      "source": "/categories",
-      "destination": "/categories.html",
-      "permanent": false
-    },
-    {
-      "source": "/about",
-      "destination": "/about.html",
-      "permanent": false
-    },
-    {
-      "source": "/terms",
-      "destination": "/terms.html",
-      "permanent": false
-    },
-    {
-      "source": "/privacy",
-      "destination": "/privacy.html",
-      "permanent": false
-    },
-    {
-      "source": "/student",
-      "destination": "/student.html",
-      "permanent": false
-    },
-    {
-      "source": "/employer",
-      "destination": "/employer.html",
-      "permanent": false
-    },
-    {
-      "source": "/admin",
-      "destination": "/admin.html",
+      "source": "/:page(about|admin|auth|categories|employer|index|job-detail|jobs|privacy|student|terms)",
+      "destination": "/:page.html",
       "permanent": false
     }
   ],
